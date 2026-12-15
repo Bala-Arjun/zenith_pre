@@ -1,0 +1,245 @@
+"""Shared language rules for chat and batch predictions."""
+
+import itertools
+import re
+
+from rapidfuzz import fuzz, process
+
+POLICY = [
+    ("3.4", "warranty claim|claim.*warranty"),
+    ("3.3", "warranty.*(damage|exclude|not cover)"),
+    ("3.2", "warranty cover"),
+    ("4.3", "debited|failed payment"),
+    ("5.2", "(ship|dispatch).*cancel|cancel.*after"),
+    ("5.1", "cancel"),
+    ("7.4", "price match|match.*price"),
+    ("7.3", "coupon"),
+    ("7.1", "gst|selling price"),
+    ("7.2", "price change"),
+    ("7.5", "sale.*return|discount.*return"),
+    ("1.7", "damaged|wrong item|defective"),
+    ("1.6", "exchange"),
+    ("1.5", "refund|paise.*wapas"),
+    ("1.2", "restocking|free return|return.*(fee|charge)"),
+    ("1.3", "return.*(condition|packaging|tags)"),
+    ("1.4", "start a return|how.*return|return kaise"),
+    ("2.5", "pre ?order|back ?order|low stock mean"),
+    ("2.4", "track.*order"),
+    ("2.3", "international|dubai|outside india|where.*deliver"),
+    ("2.2", "delivery time|how long.*(deliver|ship)|delivery.*(days|din)"),
+    (
+        "2.1",
+        "delivery charge|free (delivery|shipping)|shipping (cost|fee|charge)|shipping policy|^shipping$",
+    ),
+    ("4.2", r"\bcod\b|cash on delivery"),
+    ("4.1", "payment method|accept upi"),
+    ("8.1", "customer support|contact|helpline"),
+    ("3.1", "warranty policy|which products.*warranty|^warranty$"),
+]
+
+
+def policy(q):
+    if "return" in q:
+        for pattern, section in [
+            ("earbud|earphone", "6.2"),
+            ("trimmer", "6.3"),
+            (
+                "shampoo|lotion|sun.?screen|lip balm|perfume|beauty|hair oil|face wash|deodorant",
+                "6.1",
+            ),
+        ]:
+            if re.search(pattern, q):
+                return section
+    return next((s for s, p in POLICY if re.search(p, q)), "1.1" if "return" in q else None)
+
+
+ALIASES = {
+    "earbuds": "Wireless Earbuds",
+    "earphones": "Wired Earphones",
+    "speaker": "Bluetooth Speakers",
+    "mat": "Yoga Mats",
+    "mixer": "Mixer Grinders",
+    "cooker": "Pressure Cookers",
+    "kettle": "Electric Kettles",
+    "gloves": "Gym Gloves",
+    "mouse": "Computer Mouse",
+    "bat": "Cricket Bats",
+    "duffel": "Duffel Bags",
+    "container": "Storage Containers",
+    "dabba": "Storage Containers",
+    "kadai": "Kadai & Woks",
+    "blocks": "Building Blocks",
+    "jigsaw": "Jigsaw Puzzles",
+    "puzzle": "Jigsaw Puzzles",
+    "chappal": "Flip-Flops & Slippers",
+    "trimer": "Trimmers",
+    "induction chulha": "Induction Cooktops",
+    "trolley": "Trolley Bags",
+    "racket": "Badminton Rackets",
+    "cable": "USB Cables",
+    "perfume": "Deodorants & Perfumes",
+    "school shoes": "Kids School Shoes",
+    "teddy bear": "Soft Toys",
+    "sling bag": "Handbags",
+    "unicorn": "Soft Toys",
+    "sweatshirt": "Hoodies & Sweatshirts",
+    "lunch box": "Lunch Boxes",
+}
+FIELDS = [
+    ("discount_inr", "discount"),
+    ("mrp_inr", "mrp"),
+    ("warranty_months", "warranty"),
+    ("water_resistant", "water resistant"),
+    ("paraben_free", "paraben free"),
+    ("shoe_compartment", "shoe compartment"),
+    ("induction_compatible", "induction (pe|compatible)"),
+    ("dishwasher_safe", "dishwasher"),
+    ("noise_cancellation", r"noise cancellation|\banc\b"),
+    ("thickness_mm", "moti|thick"),
+    ("weight_g", "weight"),
+    ("battery_life_hours", "battery (life|backup)"),
+    ("runtime_min", "ek charge|runtime"),
+    ("auto_shutoff", "auto (cut|shut)"),
+    ("care", "wash(ing)? machine|dho sakte|how to wash"),
+    ("sizes", r"\bsizes?\b(?! (cotton|trolley))"),
+    ("wattage_w", "kitne watt|wattage"),
+    ("fits_laptop_upto_in", "inch.*laptop"),
+    ("connectivity", "bluetooth hai|connectivity"),
+    ("rating", "rating"),
+    ("material", "what material"),
+    ("stock_status", r"stock|available|abhi milega"),
+    ("price_inr", r"price|kitne|rate|cost|how much"),
+]
+UNITS = {
+    "ml": "volume_ml",
+    "litre": "capacity_l",
+    "liter": "capacity_l",
+    "l": "capacity_l",
+    "mah": "capacity_mah",
+    "mm": "thickness_mm",
+    "cm": "diameter_cm",
+    "jar": "jars",
+    "w": "output_w",
+    "watt": "wattage_w",
+    "piece": "pieces",
+    "pcs": "pieces",
+    "pack": "pack_of",
+}
+ATTRS = (
+    "colour",
+    "material",
+    "gender",
+    "bed_size",
+    "willow",
+    "luggage_size",
+    "pen_type",
+    "calculator_type",
+    "key_ingredient",
+    "flavour",
+    "animal",
+    "puzzle_theme",
+    "water_resistance_rating",
+)
+
+
+def words(q, term):
+    return re.search(r"\b" + re.escape(term) + r"\b", q)
+
+
+def clean(q):
+    q = q.lower().replace(",", "").replace("₹", " ").replace("'s", "").replace("’s", "")
+    q = re.sub(r"[^a-z0-9. -]", " ", q)
+    for a, b in [
+        ("t-shirt", "tshirt"),
+        ("t shirt", "tshirt"),
+        ("facewash", "face wash"),
+        ("kaala ", "black "),
+        ("powerbank", "power bank"),
+        ("water-resistant", "water resistant"),
+        ("ladies", "women"),
+        ("mens", "men"),
+        ("womens", "women"),
+        ("gray", "grey"),
+    ]:
+        q = q.replace(a, b)
+    return " ".join(q.split()).strip(".")
+
+
+def parse(q, catalog, old):
+    """Keep constraints across refinements. A new explicit category starts a new search."""
+    tokens = q.split()
+    category = next((catalog.types[t] for t in catalog.patterns if words(q, t)), None)
+    if "shoe compartment" in q and "duffel" not in q:
+        category = None
+    params = {} if category or "sku-" in q else old.copy()
+    if category:
+        params["sub_category"] = category
+    sku = re.search(r"\bsku-\w+", q)
+    if sku:
+        params["product_id"] = sku[0].upper()
+    # Match one- or two-word spellings of catalogue brands and lines.
+    chunks = tokens + [a + b for a, b in itertools.pairwise(tokens)]
+    for key, choices in [("brand", catalog.brands), ("line", catalog.lines)]:
+        hit = next((s for s in chunks if s in choices), None)
+        if not hit:
+            matches = [
+                process.extractOne(s, choices, scorer=fuzz.ratio, score_cutoff=86)
+                for s in chunks
+                if len(s) >= 5
+            ]
+            best = max(filter(None, matches), key=lambda m: m[1], default=None)
+            hit = best[0] if best else None
+        if hit:
+            if key == "brand" and hit != params.get(key) and "wala" not in q:
+                params.pop("line", None)
+            params[key] = hit
+    for key, choices in catalog.attrs.items():
+        match = next((s for s in choices if words(q, s)), None)
+        if match:
+            params[key] = match
+    if "steel" in tokens and "triply" not in tokens:
+        params["material"] = "stainless steel"
+    if "hard shell" in q:
+        params["shell"] = "hard"
+    if "laptop" in tokens and params.get("sub_category") == "Backpacks":
+        params["laptop_compartment"] = True
+    if "wireless" in tokens and category in ("Computer Mouse", "Keyboards"):
+        params["wireless"] = True
+    if "water resistant" in q and not re.search("hai|kya|is |does |resistant[?]", q) and category:
+        params["water_resistant"] = True
+    if "animal puzzle" in q:
+        params["puzzle_theme"] = "animals"
+    if category in ("Kids Wear", "Kids School Shoes") and params.get("gender") == "kids":
+        params.pop("gender")
+    size = re.search(r"\bsize (xs|s|m|l|xl|xxl|uk \d+)\b", q)
+    if size:
+        params["size"] = size[1].upper()
+    for value, unit in re.findall(
+        r"\b(\d+(?:\.\d+)?)\s*(?:wala )?(" + "|".join(UNITS) + r")s?\b", q
+    ):
+        key = UNITS[unit]
+        if key == "output_w" and category != "Chargers":
+            key = "wattage_w"
+        params[key] = float(value)
+    for key, pattern in [("spf", r"spf\s*(\d+)"), ("min_in", r"([\d.]+) inch")]:
+        m = re.search(pattern, q)
+        if m:
+            params[key] = float(m[1])
+    if "line" in params:
+        for token in tokens:
+            if token in catalog.variants.get(params["line"], set()):
+                params["variant"] = token
+    budget = re.search(
+        r"\b(under|below|less than|up to|upto|within|max|budget)\s*(?:rs\.?\s*)?(\d+)\b", q
+    )
+    hindi = re.search(r"\b(\d+) (?:rs )?(ke andar|se kam|tak)\b", q)
+    if budget or hindi:
+        params["max_price"] = int(budget[2] if budget else hindi[1]) - int(
+            budget[1] in ("under", "below", "less than") if budget else hindi[2] == "se kam"
+        )
+    if re.search(
+        "jo (stock|available)|in stock only|only in stock|show.*in stock|available only|cheapest.*in stock|in stock.*under",
+        q,
+    ):
+        params["available"] = True
+    return params

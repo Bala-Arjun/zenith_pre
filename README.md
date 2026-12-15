@@ -1,37 +1,68 @@
 # ProofCart
 
-Winners EXE · MLR Institute of Technology · Retail RT-03
+Winners EXE · MLR Institute of Technology · ZENITH ’26 · Retail RT-03
 
-Double-click **Start ProofCart.bat** on Windows. The first run needs Python with venv and internet access to install Streamlit. Tested with Python 3.14. Stop the local server with Ctrl+C.
+ProofCart answers shopping questions using Saffron Retail's synthetic snapshot from 1 October 2026. It shows the product ID or policy subsection behind each answer. It asks which variant a shopper means when the requested values differ.
 
-## Manual setup
+## Start on Windows
 
-From this folder in PowerShell run
+Install 64-bit Python 3.11 or newer with pip. Double-click **FULL_CODE/Start ProofCart.bat**. The launcher sets up a virtual environment and fetches the pinned resources on first use. Allow internet access for setup. Start it once before travelling. Subsequent launches use the local files. Stop the server with Ctrl+C.
 
-```
+For a manual setup from the repository root in PowerShell, run the following commands.
+
+```powershell
 python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements.txt
-.\.venv\Scripts\python check.py
-.\.venv\Scripts\python -m streamlit run app.py --server.address localhost
+.\.venv\Scripts\python -m pip install -r FULL_CODE/requirements.txt
+.\.venv\Scripts\python FULL_CODE/setup_data.py
+.\.venv\Scripts\python FULL_CODE/check.py
+.\.venv\Scripts\python -m streamlit run FULL_CODE/app.py --server.address localhost
 ```
 
-## Walkthrough
+On Linux or macOS use python3 for environment creation and .venv/bin/python for subsequent commands. The tested environment was Windows x64, Python 3.14, Streamlit 1.68 and ONNX Runtime 1.32.
 
-1. Ask “Waterproof running shoes under ₹2,000?” Open P102 to see the ₹1,499 price and exact features. P105 is a jacket, P106 is sold out and P113 has no features.
-2. Ask “Under 1250” to search shoes again with a new budget. Only the category carries over.
-3. Try “P113 waterproof” or “leather shoes” to see a refusal. Ask “under 1000” in a fresh chat for clarification.
-4. Ask “shipping and returns” for the two source passages. Policy words take priority over product filters. Ask separate questions for product search and policy lookup.
+## Try these conversations
 
-## Data and limitations
+1. Ask “Blue running shoe kitne ka hai?” and reply “2” to select the second cited variant. Open its catalogue record to see the evidence.
+2. Start a new conversation. Ask “Men’s cotton kurta dikhao”, then “under ₹1,500”, then “inme sabse sasta”. Check that the cheapest selection retains gender, material and price.
+3. Ask “Free delivery kitne ke order pe milti hai?” to see section 2.1. Try “EMI available?” to see how the assistant handles an undocumented policy.
+4. Ask “Waterproof running shoes under ₹2,000?” Water resistance alone does not establish waterproofing. The prototype declines this request.
+5. Open **Evaluation** for practice scores and downloadable per-query test, practice or live reports.
 
-The 13 products and three policy excerpts are fictional fixtures. Replace products.csv with UTF-8 rows in the same schema. Use unique P + digits IDs, plain names, singular lowercase categories except shoes, whole INR prices, integer stock counts and pipe-separated confirmed features. Leave unknown fields blank. Check inconsistent attributes upstream. Map new synonyms in ALIASES. Replace policies.json values with reviewed plain text under returns, shipping and warranty. Remove unavailable keys. Update demo labels in app.py after switching data and adapt the fixture tests before evaluating a different catalog.
+## Data and offline operation
 
-Each rerun loads local files into SQLite. A rule parser recognizes category, ID, feature, synonyms and budget comparisons. Under is exclusive and up to is inclusive. Searches require stock and price. ID lookup can expose missing data or sold-out records. Unknown terms generally stop retrieval. The parser has limited grammar and does not interpret complex conditions, negation, or arbitrary product names. Results show up to six matches. Source checks compare every returned row with SQLite. They cannot establish that the underlying records are true. Policy lookup quotes general terms only.
+[Official problem statements](https://www.zenith2k26.tech/problem-statements/) · [R3 resource pack](https://www.zenith2k26.tech/packs/R3_Grounded_Shopping_Assistant.zip)
 
-## Optional semantic ranking
+setup_data.py checks SHA-256 hashes before unpacking the official archive into R3_Grounded_Shopping_Assistant/ beside FULL_CODE/. The application reads data/catalogue.jsonl and data/policy.md. The batch runner also reads questions_dev.csv and questions_test.csv. Only the practice evaluator consumes questions_dev_truth.jsonl. The organizer data, local reports, environment and model weights are excluded from Git.
 
-In a compatible environment install sentence-transformers and faiss-cpu with pip. Set the PowerShell environment variable $env:PROOFCART_EMBED to the absolute directory of a local SentenceTransformer model before launching. semantic.py builds a FAISS cosine ranking over SQL matches. No model weights are bundled. The default uses ascending price and deterministic templates, with zero model tokens. The proposed instruct model was unavailable. Optional ranking has not been tested with organizer assets.
+The local ranker uses [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache-2.0) at revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41. It runs quantized ONNX inference on CPU. On a fresh installation, use `python FULL_CODE/setup_data.py --rules-only` to skip the model, then start Streamlit manually. Use `python FULL_CODE/predict.py --rules-only` for batch predictions without embeddings. No hosted API, generative model or API key is used.
 
-## Evaluation
+## Architecture and limits
 
-check.py tests 14 labeled queries, a follow-up, claim tampering and Streamlit interactions. It reports p50 and p95 for warm answer calls across 30 repetitions excluding initial data load and UI. These are fixture checks. The deck's rejection and helpfulness targets still need independent evaluation on organizer data.
+- **language.py** normalizes common English and Romanized Hindi phrases, finds split or misspelled brands and lines with RapidFuzz, and extracts attributes, units, stock, budgets and policy intent.
+- **proofcart.py** builds an in-memory SQLite index over 5,000 records. Exact attribute checks distinguish missing values from false. An absent warranty follows §3.1. Product prices come from price_inr. Explicit stock filters exclude out-of-stock items. Other results include stock status.
+- **semantic.py** ranks up to 32 price-ordered eligible options by cosine similarity for browsing. Comparisons and price extrema use exact values. The UI shows up to six matches. Structured facts and price citations are checked against source records before display.
+- **app.py** keeps per-session filters, choices and pending questions. Follow-ups can refine a search. An explicit product type generally starts a fresh search. Use New conversation to clear context. No chat database is written.
+- **predict.py** keeps independent state per conversation ID. **check.py** exercises all 91 types, clarification, unsupported requests, tampered prices, multi-turn filters, Streamlit and submission integrity.
+
+The parser covers common phrases and supported fields. Unusual spelling, unknown constraints, mixed intents, negations and cross-category comparisons can be misinterpreted. Source verification checks record accuracy and cannot guarantee interpretation of a shopper's intent. The assistant has no customer account, payment or order access.
+
+## Evaluation and handoff
+
+Run `python FULL_CODE/check.py` in the prepared environment. It regenerates both prediction files, validates the 150 test rows with the organizer's schema, checks claims, runs the unmodified practice evaluator and tests the UI. For predictions alone run `python FULL_CODE/predict.py`. Timing values change on each run.
+
+| Official practice metric | Local result |
+| --- | ---: |
+| Questions | 40 |
+| Primary score | 1.000 |
+| Action accuracy | 100% |
+| Grounded rate on answers | 100% |
+| Helpfulness on correct actions | 100% |
+| Hallucinated prices | 0 |
+
+Practice questions informed development. Test labels are hidden and the test score is unknown. Local reports appear in reports/dev_score.json and reports/score_details.jsonl. Query latency includes parsing, retrieval, optional embedding, formatting and validation. It excludes startup, file loading and browser rendering. LLM input and output tokens are zero because only an encoder is used. CPU time is reflected in latency.
+
+The tracked **submission/R3_predictions.jsonl** contains one prediction per test question. For the event, use a fresh clone and the assigned team ID in the archive name teamID_R3.zip. Preserve README.md, FULL_CODE/ and submission/ at the root. Recheck any new on-site requirements before submission.
+
+## Credits
+
+The organizers supplied the fictional catalogue, policies, questions and evaluator. The team proposal used ChatGPT. OpenAI Codex assisted with implementation, tests and documentation.

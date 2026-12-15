@@ -2,3 +2,11 @@
 __pycache__/
 *.log
 *.zip
+
+data/
+models/
+.env
+node_modules/
+R3_Grounded_Shopping_Assistant/
+R3-source.md
+reports/

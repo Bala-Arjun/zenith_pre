@@ -1,0 +1,310 @@
+"""ProofCart searches only the official snapshot. No labels enter this module."""
+
+import json
+import re
+import sqlite3
+from collections import defaultdict
+from time import perf_counter
+
+from language import ALIASES, ATTRS, FIELDS, clean, parse, policy
+from setup_data import MODEL, PACK
+
+DATA = PACK / "data"
+
+
+def value(row, key):
+    if key == "discount_inr":
+        return row["mrp_inr"] - row["price_inr"]
+    return row.get(key, row["attributes"].get(key))
+
+
+class Catalog:
+    def __init__(self, semantic=True):
+        rows = [json.loads(s) for s in (DATA / "catalogue.jsonl").read_text("utf8").splitlines()]
+        self.products = {r["product_id"]: r for r in rows}
+        if len(self.products) != 5000:
+            raise ValueError("Expected 5,000 distinct product IDs")
+        sections = (DATA / "policy.md").read_text("utf8").split("### ")[1:]
+        self.policy = {
+            s.split()[0]: s.split("\n", 1)[1].split("\n## ")[0].strip().replace("**", "")
+            for s in sections
+        }
+        self.db = sqlite3.connect(":memory:", check_same_thread=False)
+        self.db.execute(
+            "CREATE TABLE items(product_id TEXT PRIMARY KEY, brand, line, sub_category, price, stock)"
+        )
+        self.brands = sorted({r["brand"].lower() for r in rows})
+        self.lines = sorted({r["title"].split()[1].lower() for r in rows})
+        self.variants = defaultdict(set)
+        self.types = ALIASES.copy()
+        for r in rows:
+            _, line, third, *_ = r["title"].lower().split() + [""]
+            if re.fullmatch(r"[xs]\d+|[1-9]00", third):
+                self.variants[line].add(third)
+            cat = r["sub_category"]
+            term = clean(cat)
+            self.types[term] = cat
+            if term.endswith("s") and term != "jeans":
+                self.types[term[:-1]] = cat
+            self.db.execute(
+                "INSERT INTO items VALUES(?,?,?,?,?,?)",
+                (r["product_id"], r["brand"].lower(), line, cat, r["price_inr"], r["stock_status"]),
+            )
+        self.patterns = sorted(self.types, key=len, reverse=True)
+        self.attrs = {
+            k: sorted(
+                {str(r["attributes"][k]).lower() for r in rows if k in r["attributes"]},
+                key=lambda x: (-len(x), x),
+            )
+            for k in ATTRS
+        }
+        self.ranker = None
+        if semantic and (MODEL / "model_quint8_avx2.onnx").exists():
+            from semantic import Ranker
+
+            self.ranker = Ranker()
+
+    def search(self, params):
+        if not any(k in params for k in ("line", "brand", "sub_category", "product_id")):
+            return []
+        sql = "SELECT product_id FROM items WHERE price<=?"
+        args = [params.get("max_price", 10**9)]
+        attrs = params.copy()
+        for key in ("product_id", "line", "brand", "sub_category"):
+            if key in attrs:
+                sql += f" AND {key}=?"
+                args.append(attrs.pop(key))
+        if params.get("available"):
+            sql += " AND stock!='out_of_stock'"
+        for k in ("available", "max_price", "wireless", "min_in", "variant", "size"):
+            attrs.pop(k, None)
+        found = []
+        for (sku,) in self.db.execute(sql + " ORDER BY price,product_id", args):
+            r = self.products[sku]
+            if "size" in params and params["size"] not in (value(r, "sizes") or []):
+                continue
+            if params.get("wireless") and value(r, "connectivity") not in ("wireless", "bluetooth"):
+                continue
+            if "variant" in params and params["variant"] != r["title"].lower().split()[2]:
+                continue
+            if "min_in" in params and (value(r, "fits_laptop_upto_in") or 0) < params["min_in"]:
+                continue
+            if all(value(r, k) == v or str(value(r, k)).lower() == v for k, v in attrs.items()):
+                found.append(r)
+        return found
+
+
+def verified(cat, result):
+    """Gate structured claims before any client or export sees them."""
+    ids = result["cited_product_ids"]
+    if (
+        not set(ids) <= cat.products.keys()
+        or not set(result["cited_policy_sections"]) <= cat.policy.keys()
+    ):
+        return False
+    prices = result["stated_prices"]
+    if [p["product_id"] for p in prices] != ids:
+        return False
+    for p in prices:
+        sku = p["product_id"]
+        price = cat.products[sku]["price_inr"]
+        if p["price_inr"] != price or f"[{sku}] · ₹{price:,}" not in result["answer_text"]:
+            return False
+    return all(
+        f["product_id"] in ids and value(cat.products[f["product_id"]], f["field"]) == f["value"]
+        for f in result["stated_facts"]
+    )
+
+
+def respond(cat, query, memory=None, qid="live"):
+    start = perf_counter()
+    q = clean(query)
+    old = memory or {}
+    result = {
+        "question_id": qid,
+        "action": "refuse",
+        "answer_text": "I don't have that information in the catalogue or policy.",
+        "cited_product_ids": [],
+        "cited_policy_sections": [],
+        "stated_prices": [],
+        "stated_facts": [],
+        "tokens_in": 0,
+        "tokens_out": 0,
+    }
+
+    def finish(state=None):
+        if not verified(cat, result):
+            result.update(
+                action="refuse",
+                answer_text="I couldn't verify this answer.",
+                cited_product_ids=[],
+                cited_policy_sections=[],
+                stated_prices=[],
+                stated_facts=[],
+            )
+            state = {}
+        result["latency_ms"] = round((perf_counter() - start) * 1000, 3)
+        return result, state if state is not None else old
+
+    if re.search(
+        r"\b(emi|loyalty|gift wrap|made in|restock date|full charge|paani me|waterproof|not available|except|without|not|excluding)\b",
+        q,
+    ):
+        return finish()
+    if re.search(r"\d{12,}", q):
+        return finish()
+    section = policy(q)
+    if section:
+        result.update(
+            action="answer",
+            answer_text=f"{cat.policy[section]} [§{section}]",
+            cited_policy_sections=[section],
+        )
+        return finish()
+    if re.fullmatch(r"(?:option )?[1-6]", q) and old.get("choices"):
+        index = int(q[-1]) - 1
+        if index >= len(old["choices"]):
+            return finish()
+        q = old["choices"][index].lower()
+    params = parse(q, cat, old.get("filters", {}))
+    if (
+        params
+        and not any(k in params for k in ("brand", "line", "product_id", "sub_category"))
+        and re.fullmatch(r"(under |below |up to |within )?\d+( ke andar| se kam| tak)?", q)
+    ):
+        result.update(
+            action="clarify", answer_text="Which product type should I look for within that budget?"
+        )
+        return finish({"budget": params["max_price"]}) if "max_price" in params else finish()
+    if "budget" in old:
+        params.setdefault("max_price", old["budget"])
+    if re.search(r"\bshoes?\b", q) and not any(
+        k in params for k in ("sub_category", "line", "brand")
+    ):
+        result.update(
+            action="clarify",
+            answer_text="Which type of shoes? Try running, walking or formal shoes.",
+        )
+        return finish()
+    if "brand" not in params and "line" not in params and "sub_category" in params:
+        # Do not silently drop an unfamiliar brand or unsupported product constraint.
+        known = (
+            " ".join(cat.patterns)
+            + " "
+            + " ".join(s for terms in cat.attrs.values() for s in terms)
+        )
+        allowed = set(known.split()) | set(
+            """
+            a an the show me find i want would like do you have sell please what is how much does cost
+            any that with for and of in stock only out available under below less than up to upto
+            within budget max rs inr rupees cheapest cheap lowest most expensive price rate options
+            suggest recommend list get can buy my some these those same this it are there need looking
+            hai h ki ka ko ke kya kitne kitna kitni wale wali wala chahiye dikhao dikha do sabse sasti
+            sasta saste jo ho andar se kam tak milega milegi konsa kaunsa kaunsi mehenga batao bhi
+            inme toh ok color colour plz pls bacchon laptop aana size inch gear pack piece pieces pcs
+            ml l litre litres liter jar jars watt watts w mm cm mah spf resistant water bluetooth
+            wireless shell steel bag animal set induction compatible dishwasher safe rating material
+            warranty day off care uk s m xl xxl xs willow cheaper compare versus vs or ya
+        """.split()
+        )
+        if any(
+            t not in allowed and not re.fullmatch(r"\d+(\.\d+)?(w|ml|l|mm|mah|cm)?", t)
+            for t in q.split()
+        ):
+            return finish()
+    if not q or (
+        old
+        and params == old.get("filters")
+        and not re.search(
+            r"price|stock|kitn|warranty|cheap|sabse|sast|rating|size|available|material|discount|sku-|show|colour|color|cost|rate|battery|weight|water resistant|dishwasher|induction",
+            q,
+        )
+    ):
+        return finish()
+    field = next((f for f, p in FIELDS if re.search(p, q)), None)
+    if "size" in q and params.get("bed_size"):
+        field = None
+    if "water_resistant" in params:
+        field = None
+    if (
+        not field
+        and old.get("pending")
+        and params.get("sub_category") == old.get("filters", {}).get("sub_category")
+    ):
+        field = old["pending"]
+    cheap = re.search(r"cheapest|lowest|sabse (sast|kam)|least expensive", q)
+    expensive = re.search(r"most expensive|sabse meh", q)
+    compare = (
+        re.search(r" (?:vs|versus|ya|or) ", q) if re.search("cheap|sasta|compare", q) else None
+    )
+    heading = ""
+    if compare:
+        left, right = q[: compare.start()], q[compare.end() :]
+        first = parse(left, cat, {})
+        second = parse(right, cat, {})
+        shared = {
+            k: v for k, v in (first | second).items() if k in ("brand", "line", "sub_category")
+        }
+        groups = [cat.search(shared | part) for part in (first, second)]
+        if not all(groups):
+            return finish()
+        rows = sorted(
+            {r["product_id"]: r for group in groups for r in group[:3]}.values(),
+            key=lambda r: r["price_inr"],
+        )
+        heading = "From lowest to highest price"
+        field = "price_inr"
+    else:
+        rows = cat.search(params)
+    state = {"filters": params}
+    if not rows:
+        result["answer_text"] = "I don't have a confirmed match for that request."
+        return finish(state if params else {})
+    if cheap or expensive:
+        rows = [rows[-1] if expensive else rows[0]]
+        heading = "Highest price" if expensive else "Lowest price"
+        field = "price_inr"
+    listing = bool(
+        re.search(r"\b(show|list|find|dikhao|chahiye|options|suggest|recommend)\b", q)
+        or ("max_price" in params and not field)
+    )
+    if not field and ("line" in params or "brand" in params) and not listing:
+        field = "price_inr"
+    vals = {str(value(r, field)) for r in rows} if field else set()
+    ambiguous = field and len(vals) > 1 and not compare and not listing
+    if field and vals == {"None"} and field != "warranty_months":
+        result["answer_text"] = "The requested detail isn't listed for this selection."
+        return finish(state)
+    if ambiguous:
+        result["action"] = "clarify"
+        state["pending"] = field
+        heading = "Which one do you mean? Reply with an option number or a variant."
+    else:
+        result["action"] = "answer"
+        if cat.ranker and len(rows) > 1 and not (field or compare):
+            rows = cat.ranker(query, rows[:32])
+    lines = []
+    for i, r in enumerate(rows[:6], 1):
+        sku = r["product_id"]
+        result["cited_product_ids"].append(sku)
+        result["stated_prices"].append({"product_id": sku, "price_inr": r["price_inr"]})
+        line = f"{i}. {r['title']} [{sku}] · ₹{r['price_inr']:,}"
+        for key in dict.fromkeys(["stock_status", field]):
+            if key in (None, "price_inr"):
+                continue
+            v = value(r, key)
+            if v is None:
+                if key == "warranty_months":
+                    line += " · No brand warranty [§3.1]"
+                    result["cited_policy_sections"] = ["3.1"]
+                else:
+                    line += " · Detail unlisted"
+                continue
+            result["stated_facts"].append({"product_id": sku, "field": key, "value": v})
+            label = key.replace("_", " ") + ": " if key != "stock_status" else ""
+            shown = ", ".join(v) if isinstance(v, list) else str(v).replace("_", " ")
+            line += f" · {label}{shown}"
+        lines.append(line)
+    state["choices"] = result["cited_product_ids"].copy()
+    result["answer_text"] = "\n".join(([heading] if heading else []) + lines)
+    return finish(state)
