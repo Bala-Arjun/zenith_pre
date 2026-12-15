@@ -1,0 +1,14 @@
+id,name,category,price,stock,features
+P102,Monsoon Runner,shoes,1499,12,waterproof|running|black
+P103,Cloud Pace,shoes,1199,8,running|blue|lightweight
+P104,Trail Ridge,shoes,2499,4,waterproof|running|hiking|green
+P105,Storm Shell,jacket,1399,6,waterproof|running|black
+P106,Dash Lite,shoes,999,0,waterproof|running|red
+P107,Harbour Walk,shoes,1899,5,waterproof|walking|blue
+P108,Metro Pack,backpack,899,10,water resistant|black
+P109,Alpine Rolltop,backpack,1799,3,waterproof|green|hiking
+P110,Everyday Tee,shirt,599,15,cotton|blue
+P111,Dawn Sprint,shirt,799,2,running|lightweight|black
+P112,North Wind,jacket,1999,5,windproof|lightweight|red
+P113,Studio Low,shoes,1299,4,
+P114,Commuter Pack,backpack,2000,9,waterproof|black
