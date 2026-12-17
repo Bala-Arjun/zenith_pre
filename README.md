@@ -28,6 +28,14 @@ On Linux or macOS use python3 for environment creation and .venv/bin/python for 
 4. Ask “Waterproof running shoes under ₹2,000?” Water resistance alone does not establish waterproofing. The prototype declines this request.
 5. Open **Evaluation** for practice scores and downloadable per-query test, practice or live reports.
 
+## Demo and offline rehearsal
+
+Open **How it works** for the architecture diagram and jury walkthrough. Try “show running shoes above ₹1,000”, “under 3k”, “neele”, then “in stock only”. Strict lower and upper limits exclude the boundary. “At least”, “up to” and “between” include it. “Remove budget” clears both price limits. “Start over” clears the active search.
+
+Turn on **Compare side by side** to compare two or three cited products. **Only show differences** hides shared values. You can also ask “compare 1 and 2”, pick an option by number, or click a product's selection button. Previous turns collapse into a history of the original answers.
+
+On each Windows laptop, run **Start ProofCart.bat** once online. Close the server, disconnect from Wi-Fi and double-click **FULL_CODE/Check Offline.bat**. Alternatively run `python FULL_CODE/offline_check.py` in the prepared environment. The check blocks external Python socket connections and DNS lookups while allowing local loopback. It loads MiniLM, tests search and conversation logic, checks all product types and submission records, and exercises Streamlit with AppTest. Look for PASS, then launch the app again to rehearse in the actual browser. The script leaves the prediction file untouched. It does not simulate every laptop or block native libraries at OS level.
+
 ## Data and offline operation
 
 [Official problem statements](https://www.zenith2k26.tech/problem-statements/) · [R3 resource pack](https://www.zenith2k26.tech/packs/R3_Grounded_Shopping_Assistant.zip)

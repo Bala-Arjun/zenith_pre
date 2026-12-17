@@ -53,6 +53,41 @@ def regressions(cat):
         assert ask(q)[0]["action"] == "refuse", q
     assert ask("free delivery")[0]["cited_policy_sections"] == ["2.1"]
     assert ask("show running shoes")[0]["action"] == "answer"
+    for phrase, lo, hi in [
+        ("above 2000", 2001, None),
+        ("over 2k", 2001, None),
+        ("at least 2000", 2000, None),
+        ("1500 se zyada", 1501, None),
+        ("between 1k and 2.5k", 1000, 2500),
+        ("from 1500 to 3000", 1500, 3000),
+        ("under 2000", 0, 1999),
+        ("up to 2000", 0, 2000),
+    ]:
+        r, s = ask("show running shoes " + phrase)
+        assert r["action"] == "answer", phrase
+        assert s["filters"].get("min_price", 0) == lo and s["filters"].get("max_price") == hi
+        expected = {
+            k
+            for k, p in cat.products.items()
+            if p["sub_category"] == "Running Shoes" and lo <= p["price_inr"] <= (hi or 10**9)
+        }
+        assert {p["product_id"] for p in cat.search(s["filters"])} == expected, phrase
+    _, s = ask("show running shoes above 1000")
+    _, s = ask("under 3000", s)
+    _, s = ask("neele", s)
+    _, s = ask("in stock only", s)
+    assert s["filters"]["colour"] == "blue" and s["filters"]["available"]
+    assert all(cat.products[k]["stock_status"] != "out_of_stock" for k in s["choices"])
+    assert ask("under 500", s)[0]["action"] == "clarify"
+    assert ask("compare 1 and 1", s)[0]["action"] == "clarify"
+    pair, after = ask("compare 1 and 2", s)
+    assert (
+        set(pair["cited_product_ids"]) == set(s["choices"][:2])
+        and len(pair["cited_product_ids"]) == 2
+    )
+    _, after = ask("remove budget", after)
+    assert "min_price" not in after["filters"] and "max_price" not in after["filters"]
+    assert ask("start over", after)[1] == {}
     for category in set(cat.types.values()):
         r, _ = ask("show " + category)
         assert r["cited_product_ids"] and all(
@@ -93,10 +128,16 @@ def ui():
     assert not app.exception
     app.chat_input[0].set_value("blue running shoe price").run()
     assert not app.exception and len(app.expander) >= 2
+    app.toggle[0].set_value(True).run()
+    assert not app.exception and len(app.dataframe) == 1
+    app.toggle[1].set_value(True).run()
+    assert not app.exception and len(app.dataframe) == 1
     app.chat_input[0].set_value("1").run()
     assert app.session_state["history"][-1][1]["action"] == "answer"
-    app.radio[0].set_value("Evaluation").run()
+    app.radio(key="workspace").set_value("Evaluation").run()
     assert not app.exception and len(app.dataframe) == 1
+    app.radio(key="workspace").set_value("How it works").run()
+    assert not app.exception
     print("Streamlit conversation and report passed.")
 
 

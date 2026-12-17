@@ -148,6 +148,19 @@ def words(q, term):
 
 def clean(q):
     q = q.lower().replace(",", "").replace("₹", " ").replace("'s", "").replace("’s", "")
+    q = re.sub(r"\b(\d{1,6}(?:\.\d{1,3})?)k\b", lambda m: str(round(float(m[1]) * 1000)), q)
+    q = re.sub(r"\b(?:rs\.?|inr)\s*(?=\d)", "", q)
+    q = re.sub(r"\b(?:no more than|at most|not more than)\b", "up to", q)
+    q = re.sub(r"\b(?:more than|higher than|over)\b(?=\s*\d)", "above", q)
+    q = re.sub(r"\b(?:no less than|not less than|minimum)\b", "at least", q)
+    q = re.sub(
+        r"\b(?:running sneakers|running trainers|jogging shoes|daudne ke joote)\b",
+        "running shoes",
+        q,
+    )
+    q = re.sub(r"\b(?:neela|neeli|neele)\b", "blue", q)
+    q = re.sub(r"\b(?:kala|kale|kaale|kaali)\b", "black", q)
+    q = re.sub(r"\b(?:safed|safed rang)\b", "white", q)
     q = re.sub(r"[^a-z0-9. -]", " ", q)
     for a, b in [
         ("t-shirt", "tshirt"),
@@ -221,7 +234,7 @@ def parse(q, catalog, old):
         if key == "output_w" and category != "Chargers":
             key = "wattage_w"
         params[key] = float(value)
-    for key, pattern in [("spf", r"spf\s*(\d+)"), ("min_in", r"([\d.]+) inch")]:
+    for key, pattern in [("spf", r"spf\s*(\d+)"), ("min_in", r"(\d+(?:\.\d+)?) inch")]:
         m = re.search(pattern, q)
         if m:
             params[key] = float(m[1])
@@ -229,6 +242,18 @@ def parse(q, catalog, old):
         for token in tokens:
             if token in catalog.variants.get(params["line"], set()):
                 params["variant"] = token
+    if re.search(r"\b(?:remove|clear|no) (?:budget|price limit)\b", q):
+        params.pop("min_price", None)
+        params.pop("max_price", None)
+    if re.search(r"\b(?:any colou?r|remove colou?r)\b", q):
+        params.pop("colour", None)
+    interval = re.search(r"\b(?:between |from )?(\d+)\s*(?:and|to|-|se)\s*(\d+)\b(?! saal|y)", q)
+    minimum = re.search(r"\b(above|at least)\s*(\d+)\b", q)
+    lower = re.search(r"\b(\d+) se (zyada|jyada|upar|adhik)\b", q)
+    if minimum or lower:
+        params["min_price"] = int(minimum[2] if minimum else lower[1]) + int(
+            bool(lower) or minimum[1] == "above"
+        )
     budget = re.search(
         r"\b(under|below|less than|up to|upto|within|max|budget)\s*(?:rs\.?\s*)?(\d+)\b", q
     )
@@ -237,6 +262,8 @@ def parse(q, catalog, old):
         params["max_price"] = int(budget[2] if budget else hindi[1]) - int(
             budget[1] in ("under", "below", "less than") if budget else hindi[2] == "se kam"
         )
+    if interval:
+        params["min_price"], params["max_price"] = map(int, interval.groups())
     if re.search(
         "jo (stock|available)|in stock only|only in stock|show.*in stock|available only|cheapest.*in stock|in stock.*under",
         q,

@@ -2,6 +2,7 @@
 
 import json
 import sys
+from html import escape
 from pathlib import Path
 
 import pandas as pd
@@ -14,15 +15,28 @@ from setup_data import ROOT
 st.set_page_config(page_title="ProofCart · Saffron Retail", page_icon="🛍️", layout="wide")
 st.markdown(
     """<style>
-.stMainBlockContainer{max-width:1080px;padding-top:2.3rem}
-[data-testid=stSidebar]{background:#edf2ec}
-.hero{background:linear-gradient(110deg,#113c34,#205448);padding:28px 32px;color:white;
-border-radius:18px;margin:6px 0 22px}
-.hero b{font-size:11px;letter-spacing:2px;color:#d3eca8}
-.hero h1{color:white;font-size:clamp(24px,4vw,38px);padding:10px 0;letter-spacing:-1px}
-.hero p{margin:0;color:#e1efe8;font-size:15px}
+
+.stMainBlockContainer{max-width:1100px;padding-top:3.6rem}
+.stApp{background:#f7f8f4;color:#182f2d}
+[data-testid=stSidebar]{background:#e9efe9;border-right:1px solid #dae3db}
+.hero{position:relative;overflow:hidden;background:#103e38;color:white;padding:34px;border-radius:22px;margin:0 0 20px}
+.hero:after{content:'';position:absolute;right:-62px;top:-122px;width:320px;height:320px;
+border-radius:50%;background:repeating-radial-gradient(circle,#c1ef8a60 0 1px,transparent 2px 13px)}
+.hero b,.eyebrow{letter-spacing:2px;font-size:11px;font-weight:750;color:#bdeb98}
+.hero h1{font-size:clamp(26px,3vw,42px);letter-spacing:-1.6px;color:white;padding:12px 0;line-height:1.12}
+.hero p{font-size:15px;color:#dbebe4;max-width:70%;margin:0}
+.hero>*{position:relative;z-index:1}
+.eyebrow{color:#397061;letter-spacing:1.3px}
+.money{font-weight:750;font-size:25px;letter-spacing:-.7px;margin:8px 0}
+.stock,.chip{display:inline-block;border-radius:20px;padding:4px 10px;font-size:12px;background:#dff2df;color:#175338;font-weight:600}
+.out_of_stock{background:#fbe4de;color:#88341e}.low_stock{background:#fff0cb;color:#825706}
+.chip{background:#e5ede8;margin:2px 4px 3px 0}
 [data-testid=stMetricValue]{font-size:1.6rem}
+[data-testid=stChatMessage]{background:transparent;padding:8px 0}
+[data-testid=stVerticalBlockBorderWrapper]{background:#fff;border-radius:16px}
 .stButton button{border-radius:12px}
+[data-testid=stChatInput]{border:1px solid #96b3a6;border-radius:20px}
+@media(max-width:760px){.hero:after{opacity:.22}.hero{padding:22px}.hero p{max-width:100%}}
 </style>""",
     unsafe_allow_html=True,
 )
@@ -42,16 +56,23 @@ prompt = None
 with st.sidebar:
     st.title("ProofCart")
     st.caption("WINNERS EXE  /  RT-03")
-    view = st.radio("Workspace", ["Shopping assistant", "Evaluation"], label_visibility="collapsed")
+    view = st.radio(
+        "Workspace",
+        ["Shopping assistant", "Evaluation", "How it works"],
+        key="workspace",
+        label_visibility="collapsed",
+    )
     st.divider()
     if view == "Shopping assistant":
         if st.button("＋  New conversation", type="primary", width="stretch"):
             history.clear()
+            st.session_state.pop("compare", None)
         st.subheader("Browse products")
         category = st.selectbox("Product type", sorted(set(cat.types.values())), index=None)
         if category and st.button("Show products", width="stretch"):
             prompt = "Show " + category
             history.clear()
+            st.session_state.pop("compare", None)
         st.subheader("Store policies")
         for topic in ("Return window", "Delivery charges", "Warranty policy", "Payment methods"):
             if st.button(topic, width="stretch"):
@@ -132,49 +153,187 @@ if view == "Evaluation":
         st.info("No queries recorded yet.")
     st.stop()
 
+if view == "How it works":
+    hero(
+        "PROOFCART  /  RT-03",
+        "From question to evidence",
+        "Follow a query through the local search engine.",
+    )
+    st.graphviz_chart("""digraph {
+    graph [bgcolor="transparent",rankdir=TB,nodesep=0.3,ranksep=0.32]
+    node [shape=box,style="rounded,filled",fontname="Arial",fillcolor="#e3eee6",color="#b4cabb",fontcolor="#133d34",margin="0.23,0.13"]
+    edge [color="#558878"]
+    "Question + session filters" -> "Language and intent rules"
+    "Language and intent rules" -> "SQLite and exact attributes" -> "Optional MiniLM ranking" -> "Answer / clarify / refuse"
+    "Language and intent rules" -> "Policy subsection lookup" -> "Answer / clarify / refuse"
+    "Answer / clarify / refuse" -> "Verify IDs, prices and facts" -> "Chat or JSONL"
+    }""")
+    st.subheader("Three-minute demo")
+    for title, detail in [
+        (
+            "01  ·  Refine a search",
+            "Ask for men’s cotton kurtas, then ‘under 1500’, then ‘cheapest’. Check the retained filters.",
+        ),
+        (
+            "02  ·  Resolve ambiguity",
+            "Ask ‘blue running shoe price’. Compare two options and inspect their catalogue records.",
+        ),
+        (
+            "03  ·  Show the evidence",
+            "Ask ‘free delivery’ and inspect §2.1. Then ask for waterproof running shoes. Water resistance alone cannot prove waterproofing.",
+        ),
+        (
+            "04  ·  Explain the score",
+            "Open Evaluation. Show the practice metrics, hidden-label disclaimer and query times. Embeddings rank candidates locally. Templates generate the answers.",
+        ),
+    ]:
+        with st.container(border=True):
+            st.markdown("**" + title + "**")
+            st.write(detail)
+    st.stop()
+
+
+def send(text):
+    st.session_state.next_question = text
+
+
+def display(v):
+    if v is None:
+        return "Unlisted"
+    if isinstance(v, list):
+        return ", ".join(map(str, v))
+    if isinstance(v, bool):
+        return "Yes" if v else "No"
+    return str(v).replace("_", " ")
+
+
+def comparison(ids):
+    products = [cat.products[k] for k in ids]
+    fields = sorted(set().union(*(r["attributes"] for r in products)))
+    data = {}
+    for r in products:
+        data[r["product_id"]] = {
+            "Product": r["title"],
+            "Price": f"₹{r['price_inr']:,}",
+            "Stock": display(r["stock_status"]),
+            "Rating": display(r["rating"]),
+            "Reviews": str(r["review_count"]),
+            **{k.replace("_", " ").capitalize(): display(r["attributes"].get(k)) for k in fields},
+        }
+    table = pd.DataFrame(data)
+    if st.toggle("Only show differences", key="differences"):
+        table = table[table.nunique(axis=1) > 1]
+    st.dataframe(table, width="stretch", height="content")
+    st.caption("Each column cites its catalogue ID. Unlisted details are unknown.")
+
+
 hero(
-    "SAFFRON RETAIL  /  SHOPPING ASSISTANT",
-    "What are you looking for?",
-    "Search in English or Hinglish. Check the source behind each product or policy.",
+    "SAFFRON RETAIL   /   PROOFCART",
+    "Shop with the facts in view.",
+    "Search in English or Hinglish. Compare prices, check availability and open the record behind every result.",
 )
 if not history:
-    for col, example in zip(
+    st.markdown("#### Try a search")
+    for col, (tag, example) in zip(
         st.columns(3),
         [
-            "Men’s cotton kurta under ₹1500",
-            "Blue running shoe kitne ka hai?",
-            "Free delivery kitne ke order pe milti hai?",
+            ("BUDGET", "Men’s cotton kurta under ₹1,500"),
+            ("COMPARE", "Blue running shoe kitne ka hai?"),
+            ("DELIVERY", "Free delivery kitne ke order pe milti hai?"),
         ],
     ):
-        if col.button(example, width="stretch"):
-            prompt = example
-question = st.chat_input("Ask about a product, price or policy…", max_chars=350) or prompt
+        with col.container(border=True):
+            st.markdown(f'<div class="eyebrow">{tag}</div>', unsafe_allow_html=True)
+            if st.button(example, width="stretch"):
+                prompt = example
+    st.caption("Or try a range like “running shoes between ₹1,000 and ₹2,500”.")
+question = (
+    st.chat_input("Find products, refine a search or ask about store policies…", max_chars=350)
+    or prompt
+    or st.session_state.pop("next_question", None)
+)
 if question:
     response, state = respond(
         cat, question, history[-1][2] if history else {}, str(len(history) + 1)
     )
     history.append((question, response, state))
-for question, r, state in history:
+    st.session_state.pop("compare", None)
+    st.rerun()
+for index, (question, r, state) in enumerate(history):
+    current = index == len(history) - 1
+    if not current:
+        with st.expander(f"{index + 1}  ·  {question}"):
+            st.text(r["answer_text"])
+        continue
     with st.chat_message("user"):
         st.text(question)
-    with st.chat_message("assistant", avatar="🛍️"):
-        lines = r["answer_text"].splitlines()
-        if not r["cited_product_ids"]:
-            st.text(r["answer_text"])
+    filters = state.get("filters", {})
+    if filters:
+        st.markdown(
+            "".join(
+                f'<span class="chip">{escape(k.replace("_", " "))} · {escape(display(v))}</span>'
+                for k, v in filters.items()
+            ),
+            unsafe_allow_html=True,
+        )
+    ids = r["cited_product_ids"]
+    if not ids:
+        if r["action"] == "refuse":
+            st.warning(r["answer_text"])
         else:
-            if len(lines) > len(r["cited_product_ids"]):
-                st.markdown("**" + lines.pop(0) + "**")
-            for sku, line in zip(r["cited_product_ids"], lines):
-                product = cat.products[sku]
-                with st.container(border=True):
-                    title, details = line.split(" · ", 1)
-                    st.markdown("**" + title + "**")
-                    st.text(details)
-                    with st.expander("Catalogue record · " + sku):
-                        st.json(product)
-        st.caption(f"{r['action'].upper()}  ·  {r['latency_ms']:.1f} ms  ·  0 LLM tokens")
-if history and history[-1][2].get("filters"):
-    st.caption(
-        "Current search  /  "
-        + "  ·  ".join(f"{k.replace('_', ' ')} = {v}" for k, v in history[-1][2]["filters"].items())
-    )
+            st.info(r["answer_text"])
+    else:
+        lines = r["answer_text"].splitlines()
+        if len(lines) > len(ids):
+            st.write(lines.pop(0))
+        if len(ids) > 1:
+            if st.toggle(
+                "Compare side by side", key="compare", value=question.lower().startswith("compare ")
+            ):
+                chosen = st.multiselect(
+                    "Choose up to three options",
+                    ids,
+                    default=ids[:2],
+                    max_selections=3,
+                    format_func=lambda k: f"{ids.index(k) + 1} · {cat.products[k]['title']} [{k}]",
+                    key=f"pick{index}",
+                )
+                if len(chosen) >= 2:
+                    comparison(chosen)
+                else:
+                    st.caption("Choose at least two products.")
+        for n, (sku, line) in enumerate(zip(ids, lines)):
+            if n % 2 == 0:
+                cols = st.columns(2 if len(ids) > 1 else 1)
+            product = cat.products[sku]
+            stock = product["stock_status"]
+            with cols[n % 2].container(border=True):
+                st.markdown(
+                    f'<div class="eyebrow">OPTION {n + 1:02} &nbsp; / &nbsp; {sku}</div>',
+                    unsafe_allow_html=True,
+                )
+                st.markdown("**" + product["title"] + "**")
+                st.markdown(
+                    f'<div class="money">₹{product["price_inr"]:,} &nbsp; <span class="stock {stock}">{display(stock)}</span></div>',
+                    unsafe_allow_html=True,
+                )
+                detail = line.split(" · ", 3)
+                if len(detail) > 3:
+                    st.write(detail[-1])
+                st.caption(
+                    f"Rating {display(product['rating'])}  ·  {product['review_count']} reviews"
+                )
+                if len(ids) > 1:
+                    st.button(
+                        f"Choose option {n + 1}",
+                        key=f"select{index}-{sku}",
+                        on_click=send,
+                        args=(str(n + 1),),
+                        width="stretch",
+                    )
+                with st.expander("Source · " + sku):
+                    st.json(product)
+        if len(ids) > 1 and filters.get("sub_category"):
+            for col, text in zip(st.columns(3), ["Cheapest", "In stock only", "Remove budget"]):
+                col.button(text, on_click=send, args=(text,), width="stretch")
+    st.caption(f"{r['action'].upper()}  ·  {r['latency_ms']:.1f} ms  ·  0 LLM tokens")

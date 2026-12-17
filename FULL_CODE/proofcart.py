@@ -67,8 +67,8 @@ class Catalog:
     def search(self, params):
         if not any(k in params for k in ("line", "brand", "sub_category", "product_id")):
             return []
-        sql = "SELECT product_id FROM items WHERE price<=?"
-        args = [params.get("max_price", 10**9)]
+        sql = "SELECT product_id FROM items WHERE price BETWEEN ? AND ?"
+        args = [params.get("min_price", 0), params.get("max_price", 10**9)]
         attrs = params.copy()
         for key in ("product_id", "line", "brand", "sub_category"):
             if key in attrs:
@@ -76,7 +76,7 @@ class Catalog:
                 args.append(attrs.pop(key))
         if params.get("available"):
             sql += " AND stock!='out_of_stock'"
-        for k in ("available", "max_price", "wireless", "min_in", "variant", "size"):
+        for k in ("available", "min_price", "max_price", "wireless", "min_in", "variant", "size"):
             attrs.pop(k, None)
         found = []
         for (sku,) in self.db.execute(sql + " ORDER BY price,product_id", args):
@@ -151,6 +151,9 @@ def respond(cat, query, memory=None, qid="live"):
         q,
     ):
         return finish()
+    if re.search(r"\b(?:under|below|above|at least|up to|between|within|from)\s*\d+\.\d+", q):
+        result.update(action="clarify", answer_text="Could you give the budget in whole rupees?")
+        return finish()
     if re.search(r"\d{12,}", q):
         return finish()
     section = policy(q)
@@ -161,25 +164,54 @@ def respond(cat, query, memory=None, qid="live"):
             cited_policy_sections=[section],
         )
         return finish()
-    if re.fullmatch(r"(?:option )?[1-6]", q) and old.get("choices"):
-        index = int(q[-1]) - 1
-        if index >= len(old["choices"]):
+    if q in ("start over", "new search", "reset", "clear filters"):
+        result.update(action="clarify", answer_text="What would you like to look for next?")
+        return finish({})
+    choices = old.get("choices", [])
+    pair = re.fullmatch(
+        r"(?:compare )?(?:options? )?([1-6]) (?:and|with|vs|aur) (?:option )?([1-6])", q
+    )
+    if pair:
+        a, b = [int(n) - 1 for n in pair.groups()]
+        if max(a, b) >= len(choices) or a == b:
+            result.update(
+                action="clarify", answer_text="Choose two different numbers from the current list."
+            )
             return finish()
-        q = old["choices"][index].lower()
+        q = f"compare {choices[a].lower()} vs {choices[b].lower()}"
+    pick = re.fullmatch(
+        r"(?:option |number )?([1-6]|first|second|third|fourth|fifth|sixth)(?: one)?", q
+    )
+    if pick and choices:
+        index = "1 2 3 4 5 6 first second third fourth fifth sixth".split().index(pick[1]) % 6
+        if index >= len(choices):
+            return finish()
+        q = choices[index].lower()
     params = parse(q, cat, old.get("filters", {}))
+    if old.get("waiting"):
+        params = old["waiting"] | params
+    if params.get("min_price", 0) > params.get("max_price", 10**12):
+        result.update(
+            action="clarify",
+            answer_text="The lower price exceeds the upper limit. What range should I use?",
+        )
+        return finish()
     if (
-        params
-        and not any(k in params for k in ("brand", "line", "product_id", "sub_category"))
-        and re.fullmatch(r"(under |below |up to |within )?\d+( ke andar| se kam| tak)?", q)
+        not any(k in params for k in ("brand", "line", "product_id", "sub_category"))
+        and ("min_price" in params or "max_price" in params)
+        and re.fullmatch(
+            r"(?:(?:under|above|below|up to|within|between|from|at least) )?\d+(?:(?: and | to |-)\d+| ke andar| se kam| tak)?",
+            q,
+        )
     ):
         result.update(
             action="clarify", answer_text="Which product type should I look for within that budget?"
         )
-        return finish({"budget": params["max_price"]}) if "max_price" in params else finish()
-    if "budget" in old:
-        params.setdefault("max_price", old["budget"])
-    if re.search(r"\bshoes?\b", q) and not any(
-        k in params for k in ("sub_category", "line", "brand")
+        return finish({"waiting": params})
+    if (
+        "sub_category" not in params
+        and not any(k in params for k in ("line", "brand", "product_id"))
+        and re.search(r"\bshoes?\b", q)
     ):
         result.update(
             action="clarify",
@@ -204,17 +236,19 @@ def respond(cat, query, memory=None, qid="live"):
             inme toh ok color colour plz pls bacchon laptop aana size inch gear pack piece pieces pcs
             ml l litre litres liter jar jars watt watts w mm cm mah spf resistant water bluetooth
             wireless shell steel bag animal set induction compatible dishwasher safe rating material
+            above at least between from clear remove no limit zyada jyada upar adhik instead now only rupee
             warranty day off care uk s m xl xxl xs willow cheaper compare versus vs or ya
         """.split()
         )
         if any(
-            t not in allowed and not re.fullmatch(r"\d+(\.\d+)?(w|ml|l|mm|mah|cm)?", t)
+            t not in allowed and not re.fullmatch(r"\d+(-\d+)?(\.\d+)?(w|ml|l|mm|mah|cm)?", t)
             for t in q.split()
         ):
             return finish()
     if not q or (
         old
         and params == old.get("filters")
+        and not re.search("under|above|between|within|up to|dikhao|remove|clear", q)
         and not re.search(
             r"price|stock|kitn|warranty|cheap|sabse|sast|rating|size|available|material|discount|sku-|show|colour|color|cost|rate|battery|weight|water resistant|dishwasher|induction",
             q,
@@ -229,7 +263,10 @@ def respond(cat, query, memory=None, qid="live"):
     if (
         not field
         and old.get("pending")
-        and params.get("sub_category") == old.get("filters", {}).get("sub_category")
+        and (
+            "product_id" in params
+            or params.get("sub_category") == old.get("filters", {}).get("sub_category")
+        )
     ):
         field = old["pending"]
     cheap = re.search(r"cheapest|lowest|sabse (sast|kam)|least expensive", q)
@@ -256,17 +293,18 @@ def respond(cat, query, memory=None, qid="live"):
         field = "price_inr"
     else:
         rows = cat.search(params)
-    state = {"filters": params}
+    state = {"filters": old.get("filters", {}) if pair else params}
     if not rows:
         result["answer_text"] = "I don't have a confirmed match for that request."
         return finish(state if params else {})
-    if cheap or expensive:
+    if (cheap or expensive) and not compare:
         rows = [rows[-1] if expensive else rows[0]]
         heading = "Highest price" if expensive else "Lowest price"
         field = "price_inr"
     listing = bool(
         re.search(r"\b(show|list|find|dikhao|chahiye|options|suggest|recommend)\b", q)
-        or ("max_price" in params and not field)
+        or (("min_price" in params or "max_price" in params) and not field)
+        or "available" in params
     )
     if not field and ("line" in params or "brand" in params) and not listing:
         field = "price_inr"
