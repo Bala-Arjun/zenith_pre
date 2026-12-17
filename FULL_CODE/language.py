@@ -4,6 +4,7 @@ import itertools
 import re
 
 from rapidfuzz import fuzz, process
+from rapidfuzz.distance import DamerauLevenshtein
 
 POLICY = [
     ("3.4", "warranty claim|claim.*warranty"),
@@ -129,6 +130,7 @@ ATTRS = (
     "colour",
     "material",
     "gender",
+    "fit",
     "bed_size",
     "willow",
     "luggage_size",
@@ -163,6 +165,8 @@ def clean(q):
     q = re.sub(r"\b(?:safed|safed rang)\b", "white", q)
     q = re.sub(r"[^a-z0-9. -]", " ", q)
     for a, b in [
+        ("t-shirts", "tshirts"),
+        ("t shirts", "tshirts"),
         ("t-shirt", "tshirt"),
         ("t shirt", "tshirt"),
         ("facewash", "face wash"),
@@ -170,12 +174,43 @@ def clean(q):
         ("powerbank", "power bank"),
         ("water-resistant", "water resistant"),
         ("ladies", "women"),
-        ("mens", "men"),
-        ("womens", "women"),
         ("gray", "grey"),
     ]:
-        q = q.replace(a, b)
+        q = re.sub(r"\b" + re.escape(a.strip()) + r"\b", b.strip(), q)
+    q = re.sub(r"\b(?:wom[ae]ns*|females?|lady)\b", "women", q)
+    q = re.sub(r"\b(?:mans?|mens|males?)\b", "men", q)
+    q = re.sub(r"\b(?:childrens?|child|kid)\b", "kids", q)
+    q = re.sub(r"\bjean\b", "jeans", q)
+    q = re.sub(r"\b(slim|relaxed|skinny|straight|regular|oversized) fit\b", r"\1", q)
     return " ".join(q.split()).strip(".")
+
+
+def correct_terms(q, catalog):
+    """Correct a single edit only when the nearest catalogue term is unambiguous."""
+
+    def correct(token):
+        if token in catalog.protected or not token.isalpha() or len(token) < 4:
+            return token
+        if re.fullmatch(r"womens{1,2}[a-z]?", token):
+            return "women"
+        matches = process.extract(
+            token, catalog.spellings, scorer=DamerauLevenshtein.distance, score_cutoff=1, limit=2
+        )
+        if not matches:
+            return token
+        best = matches[0][0]
+        if len(matches) > 1 and matches[1][0].rstrip("s") != best.rstrip("s"):
+            return token
+        if len(best) < 4 and (len(token) != 4 or not token.startswith(best)):
+            return token
+        return best
+
+    tokens = q.split()
+    protected = set()
+    for i, (a, b) in enumerate(itertools.pairwise(tokens)):
+        if a + b in catalog.names:
+            protected.update((i, i + 1))
+    return " ".join(t if i in protected else correct(t) for i, t in enumerate(tokens))
 
 
 def parse(q, catalog, old):

@@ -88,7 +88,59 @@ def regressions(cat):
     _, after = ask("remove budget", after)
     assert "min_price" not in after["filters"] and "max_price" not in after["filters"]
     assert ask("start over", after)[1] == {}
+    state = {}
+    for phrase in (
+        "womens jeans",
+        "womenssa jeans",
+        "womena jeans",
+        "womans jeans",
+        "women’s jeans",
+        "female jeasn",
+        "ladies jeans",
+        "ladies jeans",
+    ):
+        answer, state = ask(phrase, state)
+        assert answer["action"] == "answer" and answer["cited_product_ids"], phrase
+        assert all(
+            cat.products[k]["sub_category"] == "Jeans"
+            and value(cat.products[k], "gender") == "women"
+            for k in answer["cited_product_ids"]
+        )
+    for typo, canonical in [
+        ("womans runnning shooes", "women running shoes"),
+        ("bluue backpaks", "blue backpacks"),
+        ("cottn shirts", "cotton shirts"),
+        ("tshrits", "t-shirts"),
+        ("mens slim fit jeasn", "men slim jeans"),
+        ("wirless earbds", "wireless earbuds"),
+        ("air fryres", "air fryers"),
+        ("eletric kettles", "electric kettles"),
+        ("ygoa mats", "yoga mats"),
+        ("calcluators", "calculators"),
+        ("sunscren", "sunscreen"),
+        ("buildng blocks", "building blocks"),
+    ]:
+        actual, filters = ask(typo)
+        expected, correct = ask(canonical)
+        assert (
+            actual["cited_product_ids"]
+            and filters == correct
+            and actual["action"] == expected["action"]
+        ), typo
+    for unsupported in (
+        "bootcut jeans",
+        "bell bottom jeans",
+        "UnknownBrand backpacks",
+        "waterproof shoes",
+    ):
+        assert ask(unsupported, state)[0]["action"] == "refuse", unsupported
     for category in set(cat.types.values()):
+        first, context = ask(category)
+        repeated, _ = ask(category, context)
+        assert (
+            first["cited_product_ids"]
+            and first["cited_product_ids"] == repeated["cited_product_ids"]
+        ), category
         r, _ = ask("show " + category)
         assert r["cited_product_ids"] and all(
             cat.products[sku]["sub_category"] == category for sku in r["cited_product_ids"]

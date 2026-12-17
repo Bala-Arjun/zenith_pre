@@ -35,6 +35,33 @@ border-radius:50%;background:repeating-radial-gradient(circle,#c1ef8a60 0 1px,tr
 [data-testid=stChatMessage]{background:transparent;padding:8px 0}
 [data-testid=stVerticalBlockBorderWrapper]{background:#fff;border-radius:16px}
 .stButton button{border-radius:12px}
+@media (prefers-reduced-motion:no-preference){
+  @keyframes pc-enter{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+  @keyframes pc-next{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+  .stButton button{
+    transition:transform 150ms ease,box-shadow 180ms ease,background-color 180ms ease,border-color 180ms ease;
+  }
+  @media(hover:hover){
+    .stButton button:hover{transform:translateY(-2px);box-shadow:0 5px 14px #103e381a}
+    [class*="st-key-pcCard"]:hover{box-shadow:0 6px 20px #103e3814}
+  }
+  .stButton button:active{transform:scale(.97);transition-duration:65ms;box-shadow:none}
+  .hero,.chip,[data-testid=stChatMessage],[data-testid=stAlert],
+  [data-testid=stDataFrame],[data-testid=stMetric],
+  [data-testid=stExpander] details[open]>div{
+    animation:pc-enter 260ms cubic-bezier(.2,.75,.25,1) backwards;
+  }
+  [class*="st-key-pcCard"]{
+    animation:pc-enter 330ms cubic-bezier(.2,.75,.25,1) backwards;
+    transition:box-shadow 200ms ease;border-radius:16px;
+  }
+  [class*="st-key-pcCardOdd"]{animation-name:pc-next}
+  [class*="st-key-pcCard"][class*="slot1-"]{animation-delay:35ms}
+  [class*="st-key-pcCard"][class*="slot2-"]{animation-delay:70ms}
+  [class*="st-key-pcCard"][class*="slot3-"]{animation-delay:105ms}
+  [class*="st-key-pcCard"][class*="slot4-"]{animation-delay:140ms}
+  [class*="st-key-pcCard"][class*="slot5-"]{animation-delay:175ms}
+}
 [data-testid=stChatInput]{border:1px solid #96b3a6;border-radius:20px}
 @media(max-width:760px){.hero:after{opacity:.22}.hero{padding:22px}.hero p{max-width:100%}}
 </style>""",
@@ -268,7 +295,7 @@ for index, (question, r, state) in enumerate(history):
     with st.chat_message("user"):
         st.text(question)
     filters = state.get("filters", {})
-    if filters:
+    if filters and r["cited_product_ids"]:
         st.markdown(
             "".join(
                 f'<span class="chip">{escape(k.replace("_", " "))} · {escape(display(v))}</span>'
@@ -307,7 +334,9 @@ for index, (question, r, state) in enumerate(history):
                 cols = st.columns(2 if len(ids) > 1 else 1)
             product = cat.products[sku]
             stock = product["stock_status"]
-            with cols[n % 2].container(border=True):
+            # Alternate animations when Streamlit reuses a card across consecutive turns.
+            phase = "Odd" if index % 2 else "Even"
+            with cols[n % 2].container(border=True, key=f"pcCard{phase}-slot{n}-{index}"):
                 st.markdown(
                     f'<div class="eyebrow">OPTION {n + 1:02} &nbsp; / &nbsp; {sku}</div>',
                     unsafe_allow_html=True,

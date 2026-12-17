@@ -6,7 +6,7 @@ import sqlite3
 from collections import defaultdict
 from time import perf_counter
 
-from language import ALIASES, ATTRS, FIELDS, clean, parse, policy
+from language import ALIASES, ATTRS, FIELDS, clean, correct_terms, parse, policy
 from setup_data import MODEL, PACK
 
 DATA = PACK / "data"
@@ -58,6 +58,39 @@ class Catalog:
             )
             for k in ATTRS
         }
+        known = (
+            " ".join(self.patterns)
+            + " "
+            + " ".join(s for terms in self.attrs.values() for s in terms)
+        )
+        self.allowed = set(known.split()) | set(
+            """
+            a an the show me find i want would like do you have sell please what is how much does cost
+            any that with for and of in stock only out available under below less than up to upto
+            within budget max rs inr rupees cheapest cheap lowest most expensive price rate options
+            suggest recommend list get can buy my some these those same this it are there need looking
+            hai h ki ka ko ke kya kitne kitna kitni wale wali wala chahiye dikhao dikha do sabse sasti
+            sasta saste jo ho andar se kam tak milega milegi konsa kaunsa kaunsi mehenga batao bhi
+            inme toh ok color colour plz pls bacchon laptop aana size inch gear pack piece pieces pcs
+            ml l litre litres liter jar jars watt watts w mm cm mah spf resistant water bluetooth
+            wireless shell steel bag animal set induction compatible dishwasher safe rating material
+            above at least between from clear remove no limit zyada jyada upar adhik instead now only rupee
+            fit warranty day off care uk s m xl xxl xs willow cheaper compare versus vs or ya
+        """.split()
+        )
+        self.spellings = sorted(set(known.split()), key=lambda w: (-len(w), w))
+        self.names = set(self.brands + self.lines)
+        self.protected = self.allowed.union(
+            self.names,
+            {word for _, pattern in FIELDS for word in re.findall("[a-z]+", pattern)},
+            {
+                word.lower()
+                for row in rows
+                for word in re.findall("[A-Z][a-z]+", row["title"].split()[1])
+            },
+            "free mini plus care case charger refill extra gift external order next deals sale made".split(),
+            "where when why which about brand model pink gold silver phone watch apple boat cheap nike sony".split(),
+        )
         self.ranker = None
         if semantic and (MODEL / "model_quint8_avx2.onnx").exists():
             from semantic import Ranker
@@ -187,7 +220,9 @@ def respond(cat, query, memory=None, qid="live"):
         if index >= len(choices):
             return finish()
         q = choices[index].lower()
-    params = parse(q, cat, old.get("filters", {}))
+    q = correct_terms(q, cat)
+    explicit = parse(q, cat, {})
+    params = parse(q, cat, old.get("filters", {})) if old.get("filters") else explicit.copy()
     if old.get("waiting"):
         params = old["waiting"] | params
     if params.get("min_price", 0) > params.get("max_price", 10**12):
@@ -220,33 +255,14 @@ def respond(cat, query, memory=None, qid="live"):
         return finish()
     if "brand" not in params and "line" not in params and "sub_category" in params:
         # Do not silently drop an unfamiliar brand or unsupported product constraint.
-        known = (
-            " ".join(cat.patterns)
-            + " "
-            + " ".join(s for terms in cat.attrs.values() for s in terms)
-        )
-        allowed = set(known.split()) | set(
-            """
-            a an the show me find i want would like do you have sell please what is how much does cost
-            any that with for and of in stock only out available under below less than up to upto
-            within budget max rs inr rupees cheapest cheap lowest most expensive price rate options
-            suggest recommend list get can buy my some these those same this it are there need looking
-            hai h ki ka ko ke kya kitne kitna kitni wale wali wala chahiye dikhao dikha do sabse sasti
-            sasta saste jo ho andar se kam tak milega milegi konsa kaunsa kaunsi mehenga batao bhi
-            inme toh ok color colour plz pls bacchon laptop aana size inch gear pack piece pieces pcs
-            ml l litre litres liter jar jars watt watts w mm cm mah spf resistant water bluetooth
-            wireless shell steel bag animal set induction compatible dishwasher safe rating material
-            above at least between from clear remove no limit zyada jyada upar adhik instead now only rupee
-            warranty day off care uk s m xl xxl xs willow cheaper compare versus vs or ya
-        """.split()
-        )
         if any(
-            t not in allowed and not re.fullmatch(r"\d+(-\d+)?(\.\d+)?(w|ml|l|mm|mah|cm)?", t)
+            t not in cat.allowed and not re.fullmatch(r"\d+(-\d+)?(\.\d+)?(w|ml|l|mm|mah|cm)?", t)
             for t in q.split()
         ):
             return finish()
     if not q or (
         old
+        and not explicit
         and params == old.get("filters")
         and not re.search("under|above|between|within|up to|dikhao|remove|clear", q)
         and not re.search(
