@@ -14,6 +14,24 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for name in cat.departments:
+        result, context = respond(cat, "do u sell any " + name)
+        assert context.get("department")==name and verified(cat,result),name
+        assert all(cat.products[k]["category"]==name for k in result["cited_product_ids"])
+    assert respond(cat,"do u sell any electronics")[1]["department"]=="Electronics Accessories"
+    assert respond(cat,"show me clothes")[1]["department"]=="Apparel"
+    _, prior = respond(cat, "show jeans")
+    for question in ("do u sell any medicines", "Do you carry medication?", "medicines"):
+        reply, state = respond(cat, question, prior)
+        assert reply["action"] == "refuse" and state.get("outside_catalogue")
+        assert reply["answer_text"] == "No, we don’t sell medicines."
+    assert respond(cat, "show laptop sleeves")[0]["cited_product_ids"]
+    assert not respond(cat, "show jeans under 1")[1].get("outside_catalogue")
+    for question in ("what do you sell", "what do u sell?", "show me all categories"):
+        overview, state = respond(cat, question)
+        assert state.get("overview") and verified(cat, overview)
+        assert {cat.products[k]["category"] for k in overview["cited_product_ids"]} == {p["category"] for p in cat.products.values()}
+    assert respond(cat, "do you sell iPhones?")[0]["action"] == "refuse"
     reply, _ = respond(cat, "bhai mereko kurta dhikao")
     assert reply["action"] == "answer" and reply["cited_product_ids"]
     assert all(cat.products[k]["sub_category"] == "Kurtas" for k in reply["cited_product_ids"])
@@ -283,6 +301,15 @@ def ui():
         str(Path(__file__).with_name("app.py")), default_timeout=45
     ).run()
     assert not app.exception
+    app.chat_input[0].set_value("do u sell any electronics").run()
+    next(b for b in app.button if b.label=="Chargers").click().run()
+    assert app.session_state["history"][-1][2]["filters"]["sub_category"]=="Chargers"
+    next(b for b in app.button if "New conversation" in b.label).click().run()
+    app.chat_input[0].set_value("what do you sell?").run()
+    assert not app.exception and len(app.expander)==10
+    next(b for b in app.button if b.label=="Jeans").click().run()
+    assert app.session_state["history"][-1][2]["filters"]["sub_category"]=="Jeans"
+    next(b for b in app.button if "New conversation" in b.label).click().run()
     app.chat_input[0].set_value("blue running shoe price").run()
     assert not app.exception and len(app.expander) >= 2
     app.toggle[0].set_value(True).run()
