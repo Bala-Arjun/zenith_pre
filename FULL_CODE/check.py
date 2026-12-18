@@ -14,6 +14,13 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for query in ("tere paas laptop hai kya?", "kya aapke pas laptop hai?", "bhai tumhare paas laptops hain?"):
+        reply, state = respond(cat, query)
+        assert reply["answer_text"] == "No, we don’t sell laptops." and state.get("outside_catalogue")
+    assert respond(cat, "tere paas electronics hai kya?")[1]["department"] == "Electronics Accessories"
+    for term in ("laptop sleeves", "jeans"):
+        reply, state = respond(cat, f"tere paas {term} hai kya?")
+        assert reply["cited_product_ids"] and state["filters"]["sub_category"].lower() == term
     for name in cat.departments:
         result, context = respond(cat, "do u sell any " + name)
         assert context.get("department")==name and verified(cat,result),name
