@@ -158,6 +158,17 @@ def clean(q):
     q = re.sub(r"\b(can|could|would|do|will) u\b", r"\1 you", q)
     q = re.sub(r"\b(?:could|would|will) you\b", "can you", q)
     q = re.sub(r"^bhai\s+", "", q)
+    # Normalize Hinglish availability questions before routing departments and exclusions.
+    possession = re.fullmatch(
+        r"(?:kya\s+)?(?:tere|tumhare|tumhaare|aapke|apke|aap ke|ap ke)\s+pa+s\s+(.+)",
+        q.strip(" ?!."),
+    )
+    if possession:
+        product = re.sub(
+            r"(?:\s+(?:hai|hain|h|kya|milega|milegi|milenge|available))+$",
+            "", possession[1],
+        )
+        q = "do you have " + product
     q = re.sub(r"\b(?:mujhe|mujhey|mere liye|mere ?ko|dikhana|dikhaao|dhikao)\b", "dikhao", q)
     q = re.sub(r"\b(?:ke neeche|se niche|se neeche)\b", "se kam", q)
     q = re.sub(r"\b(?:no more than|at most|not more than|up to|budget of|maximum of)\b", "up to", q)
