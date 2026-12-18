@@ -6,7 +6,7 @@ import sqlite3
 from collections import defaultdict
 from time import perf_counter
 
-from language import ALIASES, ATTRS, FIELDS, clean, correct_terms, parse, policy
+from language import ALIASES, ATTRS, FIELDS, clean, correct_terms, parse, policy, purpose_query
 from setup_data import MODEL, PACK
 
 DATA = PACK / "data"
@@ -365,6 +365,18 @@ def respond(cat, query, memory=None, qid="live"):
     # A negative experience can still be a valid return-policy question.
     if re.search(r"\b(?:nahi|nahin)\b", q):
         return finish()
+    intent = purpose_query(q)
+    if intent:
+        purpose, budget = intent
+        category = None
+        if cat.ranker and not re.search(r"\d|\b(?:and|or|under|above|below|within|size|rating|only)\b", purpose):
+            category = cat.ranker.suggest_category(purpose, cat.types.values())
+        result["action"] = "clarify"
+        if category:
+            result["answer_text"] = f"Should I search for {category.lower()}{budget}?"
+            return finish({"suggestion": clean("show " + category + budget), "previous": {}})
+        result["answer_text"] = "Which product type should I look for?"
+        return finish({"waiting": parse(budget.strip(), cat, {})} if budget else {})
     if q in ("start over", "new search", "reset", "clear filters"):
         result.update(
             action="clarify", answer_text="What would you like to look for next?"
@@ -538,7 +550,7 @@ def respond(cat, query, memory=None, qid="live"):
         field == "stock_status"
         and "available" in params
         and not lookup
-        and not stock_question
+        and (not stock_question or (browsing and "in stock only" in q))
     ):
         field = None
     elif field == "stock_status" and lookup and re.search(r"\bprice\b", q):

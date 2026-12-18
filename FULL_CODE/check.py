@@ -14,6 +14,19 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for query, expected in (
+        ("Would you mind showing me backpacks that are in stock right now under 2500?",
+         {"sub_category": "Backpacks", "available": True, "max_price": 2499}),
+        ("Bhai mujhe jeans dikhao jo stock mein ho aur rating kam se kam 4 ho aur 2000 se zyada nahi hona chahiye",
+         {"sub_category": "Jeans", "available": True, "min_rating": 4, "max_price": 2000}),
+        ("I was wondering if you could show me black jeans but I don't want to spend more than 2k",
+         {"sub_category": "Jeans", "colour": "black", "max_price": 2000}),
+    ):
+        answer, state = respond(cat, query)
+        assert answer["action"] == "answer" and state["filters"] == expected, query
+    if not cat.ranker:
+        prompt, pending = respond(cat, "something to boil water under 2k")
+        assert prompt["action"] == "clarify" and pending["waiting"]["max_price"] == 1999
     for category in sorted(set(cat.types.values())):
         for template in (
             "hey can you help me find some {} please",

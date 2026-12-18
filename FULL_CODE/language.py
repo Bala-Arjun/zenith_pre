@@ -150,10 +150,45 @@ def words(q, term):
     return re.search(r"\b" + re.escape(term) + r"\b", q)
 
 
+def purpose_query(q):
+    """Separate a use case from its budget for a confirmation-only search."""
+    match = re.fullmatch(
+        r"(?:(?:i need|i want|show me|show|suggest|recommend|dikhao) )?"
+        r"(something (?:for|to|that) .+?|some .+? ke liye(?: chahiye| show)?)"
+        r"( (?:under|below|up to|within|above) \d+| \d+ tak| between \d+ and \d+)?", q
+    )
+    if not match:
+        return None
+    purpose, budget = match.groups()
+    # Translate common Hindi purpose phrases before using the English encoder.
+    for pattern, gloss in (
+        (r"pa+ni (?:garam karne|ubal+ne|ubaalne)", "boil water"),
+        (r"ba+lo?n? (?:sukhane|sukhaane)", "dry my hair"),
+        (r"(?:kamra|room) garam (?:karne|rakhne)", "keep my room warm"),
+        (r"(?:lunch|khana) le jaane", "carry my lunch"),
+        (r"yoga karne", "do yoga"),
+    ):
+        if re.fullmatch(r"some " + pattern + r" ke liye(?: chahiye| show)?", purpose):
+            purpose = "something to " + gloss
+            break
+    return purpose, budget or ""
+
+
 def conversational_query(q):
     """Translate request phrases while leaving product descriptions intact."""
     q = re.sub(r"[?!,]+", " ", q.replace("\u2019", "'"))
     q = " ".join(q.split()).strip(". ")
+    q = re.sub(r"\b(?:i was wondering if you could|(?:would|can) you mind|can you possibly|any chance you can)\b", "can you", q)
+    q = re.sub(r"\b(?:point me (?:towards?|to)|showing me|help me out with|i could use|i'm on the lookout for)\b", "show", q)
+    q = re.sub(r"\b(?:i (?:don't|dont|do not) want to spend more than|i can afford up to|my budget (?:is )?capped at|mera budget hai|budget should be within) (\d+)\b", r"up to \1", q)
+    q = re.sub(r"\b(\d+) (?:se (?:zyada|jyada) (?:nahi|nahin) (?:hona chahiye|ho|chahiye)|tak ka budget hai)\b", r"up to \1", q)
+    # "stock me hai?" asks for a fact. "stock me ho" restricts the results.
+    q = re.sub(r"\b(?:jo )?stock (?:mein|me) (?:ho|hona chahiye)\b", "in stock only", q)
+    q = re.sub(r"\b(?:that (?:are|is) |which are )(?:currently |actually )?in stock(?: right now| at the moment)?\b", "in stock only", q)
+    q = re.sub(r"\bin stock (?:right now|at the moment)\b", "in stock", q)
+    q = re.sub(r"\b(?:aur|lekin|magar|but|as long as|provided)\b(?= (?:jo |in stock|rating|minstars|under|up to|above|only|\d|toprated))", "and", q)
+    q = re.sub(r"\b(?:ki |uski )?rating (?:kam se kam|at least) (\d(?:\.\d+)?) (?:ho|honi chahiye)\b", r"minstars \1", q)
+    q = re.sub(r"\b(?:mujhe|mereko) (.+?) ke liye (?:kuch|koi cheez)(?: chahiye| dikhao)?(?= (?:under|up to|\d+ tak)|$)", r"some \1 ke liye", q)
     q = re.sub(r"^(?:hi+|hello+|hey+|namaste)(?: there)?(?: proofcart)?\s+(?!(?:there|proofcart)$)", "", q)
     q = re.sub(r"^(?:(?:bhai|yaar|please|pls|plz|kindly|actually)\s+)+", "", q)
     q = re.sub(r"(?:\s+(?:please|pls|plz|thanks|thank you|yaar|na|ji))+$", "", q)

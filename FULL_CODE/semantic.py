@@ -1,4 +1,4 @@
-"""Local MiniLM. Only reorder products already admitted by exact filters."""
+"""Local MiniLM for category suggestions and ranking filtered products."""
 
 import re
 from threading import Lock
@@ -10,6 +10,7 @@ from setup_data import MODEL
 class Ranker:
     def __init__(self):
         self.cache = {}
+        self.category_index = None
         self.lock = Lock()
         import onnxruntime as ort
         from tokenizers import Tokenizer
@@ -36,6 +37,21 @@ class Ranker:
         hidden = self.session.run(None, inputs)[0]
         vec = (hidden * inputs["attention_mask"][:, :, None]).sum(axis=1)
         return vec / np.maximum(np.linalg.norm(vec, axis=1, keepdims=True), 1e-9)
+
+    def suggest_category(self, purpose, categories):
+        """Only propose a distinct match. The shopper must confirm it."""
+        names = tuple(sorted(set(categories)))
+        if len(names) < 2:
+            return None
+        with self.lock:
+            if self.category_index is None or self.category_index[0] != names:
+                self.category_index = names, self.encode(list(names))
+            vectors = self.category_index[1]
+        scores = vectors @ self.encode([purpose])[0]
+        first, second = np.argsort(-scores)[:2]
+        if scores[first] >= 0.50 and scores[first] - scores[second] >= 0.06:
+            return names[first]
+        return None
 
     def __call__(self, query, rows):
         # Cache per catalogue instance. Avoid padding a full department in one batch.
