@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1090" width="1080" height="1090" role="img" aria-labelledby="title desc">
+<title id="title">ProofCart · Offline architecture</title>
+<desc id="desc">Streamlit and batch prediction share conversation processing. Requests use policy retrieval, product filtering or category suggestions. Decisions are verified before returning a response or writing a prediction. Development labels are used only for evaluation.</desc>
+<defs>
+ <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L7 4 0 8Z" fill="#47806b"/></marker>
+ <style>text{font-family:'Segoe UI',Arial,sans-serif;fill:#103e36}.label{font-size:16px;font-weight:700;letter-spacing:1.4px;fill:#28705a}.head{font-size:24px;font-weight:700}.body{font-size:19px;fill:#36594f}.line{stroke:#47806b;stroke-width:2.5;fill:none;marker-end:url(#arrow)}</style>
+</defs>
+<rect width="1080" height="1090" rx="24" fill="#f3f7f2"/>
+<rect x="24" y="22" width="1032" height="80" rx="16" fill="#103e36"/>
+<text x="50" y="72" font-size="31" font-weight="700" style="fill:white">ProofCart</text>
+<text x="1030" y="70" text-anchor="end" font-size="18" font-weight="700" letter-spacing="2" style="fill:#ccf59e">OFFLINE ARCHITECTURE</text>
+<g transform="translate(24 126)">
+<rect width="504" height="122" rx="15" fill="white" stroke="#c7dace"/>
+<text x="21" y="31" class="label">01   /   app.py</text>
+<text x="21" y="65" class="head">Interactive chat</text>
+<text x="21" y="96" class="body">Streamlit keeps choices and filters per session.</text>
+</g>
+<g transform="translate(552 126)">
+<rect width="504" height="122" rx="15" fill="white" stroke="#c7dace"/>
+<text x="21" y="31" class="label">01   /   predict.py</text>
+<text x="21" y="65" class="head">Batch questions</text>
+<text x="21" y="96" class="body">State is separate for each conversation ID.</text>
+</g>
+<path class="line" d="M276 248V279"/>
+<path class="line" d="M804 248V279"/>
+<g transform="translate(24 282)">
+<rect width="1032" height="124" rx="15" fill="#dceee2" stroke="#c7dace"/>
+<text x="21" y="31" class="label">02   /   proofcart.py · respond()   +   language.py</text>
+<text x="21" y="65" class="head">Interpret the request in context</text>
+<text x="21" y="96" class="body">Normalize English and Hinglish, resolve selections and identify policies, shopping goals or product filters.</text>
+</g>
+<path class="line" d="M188 406V439"/>
+<path class="line" d="M540 406V439"/>
+<path class="line" d="M892 406V439"/>
+<g transform="translate(24 442)">
+<rect width="328" height="214" rx="15" fill="white" stroke="#c7dace"/>
+<text x="21" y="31" class="label">03A   /   policy.md</text>
+<text x="21" y="65" class="head">Store policy</text>
+<text x="21" y="96" class="body">Match a policy topic.</text>
+<text x="21" y="123" class="body">Retrieve the section text</text>
+<text x="21" y="150" class="body">and its reference number.</text>
+<text x="21" y="177" class="body">Decline unsupported claims.</text>
+</g>
+<g transform="translate(376 442)">
+<rect width="328" height="214" rx="15" fill="white" stroke="#c7dace"/>
+<text x="21" y="31" class="label">03B   /   catalogue.jsonl</text>
+<text x="21" y="65" class="head">Product search</text>
+<text x="21" y="96" class="body">SQLite and attribute checks</text>
+<text x="21" y="123" class="body">filter 5,000 products. Rank</text>
+<text x="21" y="150" class="body">browsing matches by MiniLM</text>
+<text x="21" y="177" class="body">similarity and title overlap.</text>
+<text x="21" y="204" class="body">Explicit sorts use records.</text>
+</g>
+<g transform="translate(728 442)">
+<rect width="328" height="214" rx="15" fill="white" stroke="#c7dace"/>
+<text x="21" y="31" class="label">03C   /   purposes.py</text>
+<text x="21" y="65" class="head">Unspecified product</text>
+<text x="21" y="96" class="body">Look for bilingual clues.</text>
+<text x="21" y="123" class="body">If none match, MiniLM can</text>
+<text x="21" y="150" class="body">suggest a category. Ask for</text>
+<text x="21" y="177" class="body">confirmation before search.</text>
+</g>
+<path class="line" d="M188 656V689"/>
+<path class="line" d="M540 656V689"/>
+<path class="line" d="M892 656V689"/>
+<g transform="translate(24 692)">
+<rect width="1032" height="117" rx="15" fill="#e3ecfa" stroke="#c7dace"/>
+<text x="21" y="31" class="label">04   /   proofcart.py</text>
+<text x="21" y="65" class="head">Answer, clarify or refuse</text>
+<text x="21" y="96" class="body">Compare requested facts across variants. Ask which one when values differ. Refuse unsupported requests.</text>
+</g>
+<path class="line" d="M540 809V839"/>
+<g transform="translate(24 842)">
+<rect width="1032" height="117" rx="15" fill="#fff0d2" stroke="#c7dace"/>
+<text x="21" y="31" class="label">05   /   verified()</text>
+<text x="21" y="65" class="head">Check the evidence</text>
+<text x="21" y="96" class="body">Validate IDs, policy references, selling prices and structured facts. A failed check returns a refusal.</text>
+</g>
+<path class="line" d="M276 959V988"/>
+<path class="line" d="M804 959V988"/>
+<rect x="24" y="991" width="504" height="72" rx="14" fill="#103e36"/><text x="276" y="1034" text-anchor="middle" style="fill:white" font-size="21" font-weight="600">Chat  ·  Cards, citations and follow-ups</text>
+<rect x="552" y="991" width="504" height="72" rx="14" fill="#103e36"/><text x="804" y="1034" text-anchor="middle" style="fill:white" font-size="21" font-weight="600">JSONL  ·  Predictions and query timings</text>
+</svg>

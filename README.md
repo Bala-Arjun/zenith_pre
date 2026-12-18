@@ -51,7 +51,7 @@ The [official challenge](https://www.zenith2k26.tech/problem-statements/?id=RT-0
 | Grounding, helpfulness and refusal accuracy | Run [check.py](FULL_CODE/check.py) for the organizer’s evaluator. Each fabricated price costs three points, while a perfect question earns one. |
 | Per-query latency and token cost | Select **Evaluation → Query report**. Inspect `latency_ms`, `tokens_in` and `tokens_out` for test, practice or live queries. |
 | Multi-turn budget constraint (stretch) | Ask for men’s cotton kurtas, then set a budget and ask for the cheapest option. Check that each constraint survives. |
-| Offline operation and submission | Run the [offline check](FULL_CODE/offline_check.py) on the prepared machine. See [packaging instructions](#limits-and-submission) for the code and all 150 predictions. |
+| Offline operation and submission | Run the [offline check](FULL_CODE/offline_check.py) on the prepared machine to validate [all 150 predictions](submission/R3_predictions.jsonl). |
 
 ## Run the demo
 
@@ -150,6 +150,14 @@ After `check.py`, inspect `reports/dev_score.json` for the organizer’s score, 
 5. **Answer, clarify or refuse.** Product claims cite product IDs, selling prices come from `price_inr` and policy answers cite subsections. If matching variants differ on a requested fact, ProofCart asks which one the shopper means. If evidence is missing, it declines unsupported claims. A missing attribute is distinct from a recorded false value.
 6. **Generate the submission.** [predict.py](FULL_CODE/predict.py) calls the same response engine as the UI and keeps separate state per conversation ID. [check.py](FULL_CODE/check.py) validates predictions and runs the organizer’s unmodified evaluator.
 
+### Detailed architecture
+
+The chat interface and batch runner call the same response engine. Follow the middle path for a named product, the left path for a policy question or the right path when the shopper describes a need.
+
+[![Detailed offline architecture showing chat and batch inputs, three retrieval paths, the decision and verification steps, and chat or JSONL output](FULL_CODE/assets/architecture-detail.svg)](FULL_CODE/assets/architecture-detail.svg)
+
+The [evaluation script](FULL_CODE/check.py) runs separately after prediction. The response engine never reads development answer labels.
+
 ## Data, model and troubleshooting
 
 [RT-03 problem statement](https://www.zenith2k26.tech/problem-statements/?id=RT-03) · [Official resource pack](https://www.zenith2k26.tech/packs/R3_Grounded_Shopping_Assistant.zip) · [MiniLM model](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
@@ -166,12 +174,6 @@ After `check.py`, inspect `reports/dev_score.json` for the organizer’s score, 
 - **Fresh clone on an offline machine** — Prepare the environment and download resources before disconnecting. Git excludes local data, weights, reports and the virtual environment.
 - **Checksum mismatch** — Verify the organizer archive or model revision before retrying. The setup script stops if the downloaded bytes differ.
 - **Rules-only run** — On a fresh install, add `--rules-only` to the setup command to skip model downloads, then run Streamlit manually. For batch generation, pass `--rules-only` to `predict.py`. The full offline check requires cached model files.
-
-## Limits and submission
-
-ProofCart uses a fixed synthetic snapshot. It cannot check live inventory, customer accounts, payments or orders. Unfamiliar slang, complex negation and cross-category comparisons can still be misunderstood. Source verification checks recorded facts but cannot guarantee that the intended product was understood.
-
-For the event, zip a fresh clone as `teamID_R3.zip` using the assigned team ID. Keep `README.md`, `FULL_CODE/` and `submission/R3_predictions.jsonl` together at the project root. Include the demo and prediction code. The submitted predictions are already tracked in Git.
 
 ## Credits
 
