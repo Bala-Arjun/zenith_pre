@@ -75,6 +75,7 @@ class Catalog:
             ml l litre litres liter jar jars watt watts w mm cm mah spf resistant water bluetooth
             wireless shell steel bag animal set induction compatible dishwasher safe rating material
             above at least between from clear remove no limit zyada jyada upar adhik instead now only rupee
+            fabric made which its status tell about ones just also change make them to keep still same other sirf mujhe daam keemat prices brand gender
             fit warranty day off care uk s m xl xxl xs willow cheaper compare versus vs or ya
         """.split()
         )
@@ -179,6 +180,17 @@ def respond(cat, query, memory=None, qid="live"):
         result["latency_ms"] = round((perf_counter() - start) * 1000, 3)
         return result, state if state is not None else old
 
+    if old.get("suggestion"):
+        suggestion = old["suggestion"]
+        old = old["previous"]
+        if q in {"yes", "yeah", "y", "yep", "haan", "ha", "ok", "correct"}:
+            query = q = suggestion
+        elif q in {"no", "n", "nope", "nahi", "nah", "cancel"}:
+            result.update(
+                action="clarify", answer_text="What would you like to search for instead?"
+            )
+            return finish({})
+
     if re.search(
         r"\b(emi|loyalty|gift wrap|made in|restock date|full charge|paani me|waterproof|not available|except|without|not|excluding)\b",
         q,
@@ -200,6 +212,9 @@ def respond(cat, query, memory=None, qid="live"):
     if q in ("start over", "new search", "reset", "clear filters"):
         result.update(action="clarify", answer_text="What would you like to look for next?")
         return finish({})
+    if re.match(r"^(?:new search|start over|reset|clear filters) ", q):
+        old = {}
+        q = re.sub(r"^(?:new search|start over|reset|clear filters) (?:for )?", "", q)
     choices = old.get("choices", [])
     pair = re.fullmatch(
         r"(?:compare )?(?:options? )?([1-6]) (?:and|with|vs|aur) (?:option )?([1-6])", q
@@ -220,6 +235,17 @@ def respond(cat, query, memory=None, qid="live"):
         if index >= len(choices):
             return finish()
         q = choices[index].lower()
+    # Ask before applying uncertain gender spellings across product categories.
+    candidate = re.sub(r"\bm[ae]n{2,}s*\b", "men", q)
+    candidate = re.sub(r"\bwom[ae]n{2,}s*\b", "women", candidate)
+    if candidate != q:
+        candidate = correct_terms(candidate, cat)
+        filters = parse(candidate, cat, old.get("filters", {}))
+        if filters.get("sub_category") and cat.search(filters):
+            label = re.sub(r"\b(men|women)\b", r"\1’s", candidate)
+            result.update(action="clarify", answer_text=f"Did you mean {label}?")
+            return finish({"suggestion": candidate, "previous": old})
+        return finish()
     q = correct_terms(q, cat)
     explicit = parse(q, cat, {})
     params = parse(q, cat, old.get("filters", {})) if old.get("filters") else explicit.copy()
@@ -264,20 +290,52 @@ def respond(cat, query, memory=None, qid="live"):
         old
         and not explicit
         and params == old.get("filters")
-        and not re.search("under|above|between|within|up to|dikhao|remove|clear", q)
+        and not re.search(
+            "under|above|between|within|up to|dikhao|remove|clear|fabric|made of|fit|sizes", q
+        )
         and not re.search(
             r"price|stock|kitn|warranty|cheap|sabse|sast|rating|size|available|material|discount|sku-|show|colour|color|cost|rate|battery|weight|water resistant|dishwasher|induction",
             q,
         )
     ):
         return finish()
-    field = next((f for f, p in FIELDS if re.search(p, q)), None)
-    if "size" in q and params.get("bed_size"):
+    requested = [f for f, p in FIELDS if re.search(p, q)]
+    if (
+        "fit" in requested
+        and explicit.get("line", "").endswith("fit")
+        and not re.search(r"\b(?:what|which|the) fit\b", q)
+    ):
+        requested.remove("fit")
+    # Distinguish "blue colour" and "any material" from questions about a field.
+    for k in ("colour", "fit", "material"):
+        if k in requested and (
+            k in explicit or re.search(r"\b(any|remove|clear) (material|fit|colou?r)\b", q)
+        ):
+            requested.remove(k)
+    field = requested[0] if requested else None
+    # A request to display a specific fact remains a lookup even if it begins with "show".
+    lookup = bool(
+        re.search(
+            r"\b(?:price|rate|cost|how much|kitne|kitna|kitni|daam|keemat|rating|warranty)\b", q
+        )
+    )
+    browsing = bool(
+        re.search(r"\b(?:show|list|find|dikhao|chahiye|options|suggest|recommend|prices)\b", q)
+    )
+    if field == "sizes" and (params.get("bed_size") or "size" in explicit):
         field = None
-    if "water_resistant" in params:
+    if field == "water_resistant" and "water_resistant" in params:
         field = None
+    stock_question = bool(
+        re.search(r"\b(?:is|are|kya|hai|status)\b", q) or query.strip().endswith("?")
+    )
+    if field == "stock_status" and "available" in params and not lookup and not stock_question:
+        field = None
+    elif field == "stock_status" and lookup and re.search(r"\bprice\b", q):
+        field = "price_inr"
     if (
         not field
+        and not browsing
         and old.get("pending")
         and (
             "product_id" in params
@@ -317,22 +375,49 @@ def respond(cat, query, memory=None, qid="live"):
         rows = [rows[-1] if expensive else rows[0]]
         heading = "Highest price" if expensive else "Lowest price"
         field = "price_inr"
-    listing = bool(
-        re.search(r"\b(show|list|find|dikhao|chahiye|options|suggest|recommend)\b", q)
-        or (("min_price" in params or "max_price" in params) and not field)
-        or "available" in params
+    # A shopper requesting a specific fact may still begin with "show me".
+    fact_question = field and (not re.search(r"\b(prices|ratings|list all|options with)\b", q))
+    listing = (
+        not fact_question
+        and not lookup
+        and not (field == "stock_status" and stock_question)
+        and (
+            browsing
+            or (not field and any(k in params for k in ("min_price", "max_price", "available")))
+        )
     )
     if not field and ("line" in params or "brand" in params) and not listing:
         field = "price_inr"
     vals = {str(value(r, field)) for r in rows} if field else set()
-    ambiguous = field and len(vals) > 1 and not compare and not listing
+    # Check combined price and availability requests even if the prices coincide.
+    differences = [field] if len(vals) > 1 else []
+    if (
+        not (cheap or expensive or compare)
+        and "stock_status" in requested
+        and "price_inr" in requested
+    ):
+        for key in ("stock_status", "price_inr"):
+            if key not in differences and len({value(row, key) for row in rows}) > 1:
+                differences.append(key)
+    ambiguous = bool(differences) and not compare and not listing
     if field and vals == {"None"} and field != "warranty_months":
         result["answer_text"] = "The requested detail isn't listed for this selection."
         return finish(state)
     if ambiguous:
         result["action"] = "clarify"
         state["pending"] = field
-        heading = "Which one do you mean? Reply with an option number or a variant."
+        labels = {
+            "price_inr": "the price",
+            "stock_status": "availability",
+            "warranty_months": "the warranty",
+            "sizes": "sizes",
+            "rating": "the rating",
+            "material": "the material",
+            "fit": "the fit",
+            "colour": "the colour",
+        }
+        topic = labels.get(differences[0], "that detail")
+        heading = f"Which product should I check for {topic}?"
     else:
         result["action"] = "answer"
         if cat.ranker and len(rows) > 1 and not (field or compare):

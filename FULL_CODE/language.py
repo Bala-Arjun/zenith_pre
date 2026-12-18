@@ -107,9 +107,11 @@ FIELDS = [
     ("fits_laptop_upto_in", "inch.*laptop"),
     ("connectivity", "bluetooth hai|connectivity"),
     ("rating", "rating"),
-    ("material", "what material"),
+    ("material", r"\bmaterial\b(?!s)|made of|fabric"),
+    ("fit", r"\bfit\b"),
+    ("colour", r"\bcolou?r\b"),
     ("stock_status", r"stock|available|abhi milega"),
-    ("price_inr", r"price|kitne|rate|cost|how much"),
+    ("price_inr", r"price|kitne|kitna|kitni|rate|cost|how much|daam|keemat"),
 ]
 UNITS = {
     "ml": "volume_ml",
@@ -151,8 +153,13 @@ def words(q, term):
 def clean(q):
     q = q.lower().replace(",", "").replace("₹", " ").replace("'s", "").replace("’s", "")
     q = re.sub(r"\b(\d{1,6}(?:\.\d{1,3})?)k\b", lambda m: str(round(float(m[1]) * 1000)), q)
+    q = re.sub(r"\b(?:i am|i'm|im) looking for\b", "show", q)
+    q = re.sub(r"\b(?:could|would) you\b", "can you", q)
+    q = re.sub(r"\b(?:mujhe|mujhey|mere liye|dikhana|dikhaao)\b", "dikhao", q)
+    q = re.sub(r"\b(?:ke neeche|se niche|se neeche)\b", "se kam", q)
+    q = re.sub(r"\b(?:no more than|at most|not more than|up to|budget of|maximum of)\b", "up to", q)
     q = re.sub(r"\b(?:rs\.?|inr)\s*(?=\d)", "", q)
-    q = re.sub(r"\b(?:no more than|at most|not more than)\b", "up to", q)
+
     q = re.sub(r"\b(?:more than|higher than|over)\b(?=\s*\d)", "above", q)
     q = re.sub(r"\b(?:no less than|not less than|minimum)\b", "at least", q)
     q = re.sub(
@@ -214,12 +221,13 @@ def correct_terms(q, catalog):
 
 
 def parse(q, catalog, old):
-    """Keep constraints across refinements. A new explicit category starts a new search."""
+    """Retain refinements when the shopper repeats the current product type."""
     tokens = q.split()
     category = next((catalog.types[t] for t in catalog.patterns if words(q, t)), None)
     if "shoe compartment" in q and "duffel" not in q:
         category = None
-    params = {} if category or "sku-" in q else old.copy()
+    changed = category and category != old.get("sub_category")
+    params = {} if changed or "sku-" in q else old.copy()
     if category:
         params["sub_category"] = category
     sku = re.search(r"\bsku-\w+", q)
@@ -240,6 +248,8 @@ def parse(q, catalog, old):
         if hit:
             if key == "brand" and hit != params.get(key) and "wala" not in q:
                 params.pop("line", None)
+            if hit != params.get(key):
+                params.pop("variant", None)
             params[key] = hit
     for key, choices in catalog.attrs.items():
         match = next((s for s in choices if words(q, s)), None)
@@ -282,6 +292,12 @@ def parse(q, catalog, old):
         params.pop("max_price", None)
     if re.search(r"\b(?:any colou?r|remove colou?r)\b", q):
         params.pop("colour", None)
+    for attr in ("material", "gender", "size", "fit", "brand"):
+        if re.search(rf"\b(?:any|remove|clear) {attr}\b", q):
+            params.pop(attr, None)
+            if attr == "brand":
+                params.pop("line", None)
+                params.pop("variant", None)
     interval = re.search(r"\b(?:between |from )?(\d+)\s*(?:and|to|-|se)\s*(\d+)\b(?! saal|y)", q)
     minimum = re.search(r"\b(above|at least)\s*(\d+)\b", q)
     lower = re.search(r"\b(\d+) se (zyada|jyada|upar|adhik)\b", q)
@@ -303,5 +319,9 @@ def parse(q, catalog, old):
         "jo (stock|available)|in stock only|only in stock|show.*in stock|available only|cheapest.*in stock|in stock.*under",
         q,
     ):
+        params["available"] = True
+    if re.search(
+        r"\b(?:only available|only show available|available options|sirf stock me)", q
+    ) and not re.search(r"\b(is|are|kya|hai)\b", q):
         params["available"] = True
     return params

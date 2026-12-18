@@ -64,6 +64,12 @@ border-radius:50%;background:repeating-radial-gradient(circle,#c1ef8a60 0 1px,tr
 }
 [data-testid=stChatInput]{border:1px solid #96b3a6;border-radius:20px}
 @media(max-width:760px){.hero:after{opacity:.22}.hero{padding:22px}.hero p{max-width:100%}}
+ .proof-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px 16px;margin:12px 0}
+.proof-grid div{border-top:1px solid #dce5dd;padding-top:8px;overflow-wrap:anywhere}
+.proof-grid small{display:block;color:#50695f;font-size:12px;margin-bottom:3px}
+.proof-grid strong{font-size:15px;font-weight:600;color:#153c34}
+.proof-note{font-size:14px;line-height:1.55;color:#39564e;margin:8px 0}
+.proof-source{display:inline-block;color:#165243;background:#e1f0e6;padding:5px 10px;border-radius:8px;font-size:13px;font-weight:600}
 </style>""",
     unsafe_allow_html=True,
 )
@@ -234,6 +240,46 @@ def display(v):
     return str(v).replace("_", " ")
 
 
+def product_details(product):
+    """Render a single source record in the shopper's vocabulary."""
+    sku = product["product_id"]
+    labels = {
+        "colour": "Colour",
+        "gender": "For",
+        "rise": "Waist rise",
+        "sizes": "Available sizes",
+        "capacity_l": "Capacity (L)",
+        "weight_g": "Weight (g)",
+        "warranty_months": "Warranty (months)",
+        "water_resistant": "Water resistant",
+        "battery_life_hours": "Battery life (hours)",
+        "fits_laptop_upto_in": "Laptop fit (inches)",
+        "wattage_w": "Power (W)",
+    }
+    facts = {
+        "Brand": product["brand"],
+        "Category": product["sub_category"],
+        "Selling price": f"₹{product['price_inr']:,}",
+        "MRP": f"₹{product['mrp_inr']:,}",
+    }
+    facts.update(
+        {
+            labels.get(k, k.replace("_", " ").capitalize()): display(v)
+            for k, v in product["attributes"].items()
+        }
+    )
+    cells = "".join(
+        f"<div><small>{escape(k)}</small><strong>{escape(str(v))}</strong></div>"
+        for k, v in facts.items()
+    )
+    st.markdown(
+        f'<span class="proof-source">Catalogue · {escape(sku)}</span>'
+        f'<p class="proof-note">{escape(product["description"])}</p>'
+        f'<div class="proof-grid">{cells}</div>',
+        unsafe_allow_html=True,
+    )
+
+
 def comparison(ids):
     products = [cat.products[k] for k in ids]
     fields = sorted(set().union(*(r["attributes"] for r in products)))
@@ -305,14 +351,50 @@ for index, (question, r, state) in enumerate(history):
         )
     ids = r["cited_product_ids"]
     if not ids:
-        if r["action"] == "refuse":
+        if state.get("suggestion"):
+            with st.container(border=True):
+                st.subheader(r["answer_text"])
+                yes, no = st.columns(2)
+                yes.button(
+                    "Yes",
+                    type="primary",
+                    key=f"confirm{index}",
+                    on_click=send,
+                    args=("Yes",),
+                    width="stretch",
+                )
+                no.button("No", key=f"decline{index}", on_click=send, args=("No",), width="stretch")
+        elif r["action"] == "refuse":
             st.warning(r["answer_text"])
         else:
-            st.info(r["answer_text"])
+            if r["cited_policy_sections"]:
+                for section in r["cited_policy_sections"]:
+                    with st.container(border=True):
+                        st.markdown(
+                            f'<span class="proof-source">Store policy · §{escape(section)}</span>',
+                            unsafe_allow_html=True,
+                        )
+                        st.text(cat.policy[section])
+            else:
+                st.info(r["answer_text"])
     else:
         lines = r["answer_text"].splitlines()
         if len(lines) > len(ids):
-            st.write(lines.pop(0))
+            heading = lines.pop(0)
+            if r["action"] == "clarify":
+                with st.container(border=True):
+                    st.markdown("### " + heading)
+                    st.caption("Choose an option below or reply with its number.")
+                    for offset, col in enumerate(st.columns(len(ids))):
+                        col.button(
+                            str(offset + 1),
+                            key=f"quick{index}-{offset}",
+                            on_click=send,
+                            args=(str(offset + 1),),
+                            width="stretch",
+                        )
+            else:
+                st.write(heading)
         if len(ids) > 1:
             if st.toggle(
                 "Compare side by side", key="compare", value=question.lower().startswith("compare ")
@@ -360,8 +442,8 @@ for index, (question, r, state) in enumerate(history):
                         args=(str(n + 1),),
                         width="stretch",
                     )
-                with st.expander("Source · " + sku):
-                    st.json(product)
+                with st.expander("Product details · " + sku):
+                    product_details(product)
         if len(ids) > 1 and filters.get("sub_category"):
             for col, text in zip(st.columns(3), ["Cheapest", "In stock only", "Remove budget"]):
                 col.button(text, on_click=send, args=(text,), width="stretch")
