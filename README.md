@@ -72,18 +72,12 @@ Practice questions informed development. Test labels are hidden and the test sco
 The tracked **submission/R3_predictions.jsonl** contains one prediction per test question. For the event, use a fresh clone and the assigned team ID in the archive name teamID_R3.zip. Preserve README.md, FULL_CODE/ and submission/ at the root. Recheck any new on-site requirements before submission.
 
 ## Overall flow:
-Hinglish question
-       ↓
-Python (language processing)
-       ↓
-SQLite (product filtering)
-       ↓
-MiniLM (semantic embeddings)
-       ↓
-NumPy (similarity ranking)
-       ↓
-Python (claim verification)
-       ↓
+Hinglish question->
+Python (language processing)->
+SQLite (product filtering)->
+MiniLM (semantic embeddings)->
+NumPy (similarity ranking)->
+Python (claim verification)->
 Streamlit (final response)
 
 ## Credits
