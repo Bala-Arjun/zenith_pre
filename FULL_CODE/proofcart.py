@@ -322,8 +322,9 @@ def respond(cat, query, memory=None, qid="live"):
     ):
         if re.fullmatch(
             r"(?:(?:(?:do|can) you|does (?:the|your) store|do you guys) )?"
-            r"(?:(?:sell|carry|have|stock|offer|show|show me|i want|i need) )?"
-            rf"(?:(?:any|some|a|an) )?(?:{pattern})(?: available| here| in stock| please)?",
+            r"(?:(?:sell|carry|have|stock|offer|show|show me|i want|i need|dikhao) )?"
+            rf"(?:(?:any|some|a|an|ek) )?(?:{pattern})"
+            r"(?: available| here| in stock| please| chahiye(?: hai)?| dikhao| show)?",
             q,
         ):
             result["answer_text"] = f"No, we don’t sell {name}."

@@ -14,6 +14,13 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for item in ("laptop", "phone", "TV", "medicines", "groceries", "jewellery", "vehicles"):
+        for query in (f"mereko {item} chaiye", f"mujhe ek {item} chahiye hai", f"{item} dikhao"):
+            reply, state = respond(cat, query)
+            assert state.get("outside_catalogue") and reply["answer_text"].startswith("No,"), query
+    for item, category in (("laptop sleeve", "Laptop Sleeves"), ("laptop backpack", "Backpacks")):
+        reply, state = respond(cat, f"mereko {item} chaiye")
+        assert reply["cited_product_ids"] and state["filters"]["sub_category"] == category
     for query, expected in (
         ("Would you mind showing me backpacks that are in stock right now under 2500?",
          {"sub_category": "Backpacks", "available": True, "max_price": 2499}),
