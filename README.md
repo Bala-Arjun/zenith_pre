@@ -24,6 +24,8 @@ The local MiniLM encoder can rank matches or suggest a category. It cannot set p
 
 ## Features
 
+ProofCart can handle longer requests with several constraints in one sentence. For example, “Bhai mujhe jeans dikhao jo stock mein ho aur rating kam se kam 4 ho aur 2000 se zyada nahi hona chahiye” returns only in-stock jeans rated at least 4 stars and priced at ₹2,000 or less.
+
 | What the shopper needs | How ProofCart handles it |
 |---|---|
 | Search in everyday language | Understands common English and Romanized Hindi phrases, spelling variants and price shorthand. |
