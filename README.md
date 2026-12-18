@@ -6,9 +6,7 @@ ProofCart helps shoppers search Saffron Retail’s synthetic catalogue in Englis
 
 The assistant searches **5,000 products across 91 product types** and **30 policy sections** from the 1 October 2026 snapshot. It runs on CPU after a one-time online setup. No API key, hosted inference service or GPU is required.
 
-[Run the demo](#run-the-demo) · [Jury questions](#jury-questions) · [RT-03 checklist](#rt-03-checklist) · [Review predictions](submission/R3_predictions.jsonl) · [Reproduce results](#reproduce-the-results)
-
-## Jury questions
+[Run the demo](#run-the-demo) · [RT-03 checklist](#rt-03-checklist) · [Review predictions](submission/R3_predictions.jsonl) · [Reproduce results](#reproduce-the-results)
 
 ### How is ProofCart different from traditional AI?
 
