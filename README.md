@@ -6,7 +6,7 @@
 
 [Quick start](#quick-start) · [Features](#features) · [Architecture](#architecture) · [Benchmarks](#benchmarks) · [Predictions](submission/R3_predictions.jsonl)
 
-## What happens when the store has no bootcut jeans?
+## The Problem with AI Shopping Assistants
 
 A search for `bootcut jeans` could return a real pair of straight-fit jeans at the right price and still get the answer wrong. The Saffron Retail snapshot has 17 straight-fit pairs, 18 skinny-fit pairs and **no bootcut jeans**.
 
