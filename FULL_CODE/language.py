@@ -111,7 +111,7 @@ FIELDS = [
     ("fit", r"\bfit\b"),
     ("colour", r"\bcolou?r\b"),
     ("stock_status", r"stock|available|abhi milega"),
-    ("price_inr", r"price|kitne|kitna|kitni|rate|cost|how much|daam|keemat"),
+    ("price_inr", r"\b(?:prices?|kitne|kitna|kitni|rate|cost|how much|daam|keemat)\b"),
 ]
 UNITS = {
     "ml": "volume_ml",
@@ -158,6 +158,16 @@ def clean(q):
     q = re.sub(r"\b(can|could|would|do|will) u\b", r"\1 you", q)
     q = re.sub(r"\b(?:could|would|will) you\b", "can you", q)
     q = re.sub(r"^bhai\s+", "", q)
+    q = re.sub(r"\b(?:naaku|naku|kaavaali|kavali|kaavali|chupinchu|choopinchu|chupinchandi|dikha do|dikhaoge)\b", "show", q)
+    q = re.sub(r"\b(\d+) (?:lopu|lopala|ke andar mein)\b", r"\1 ke andar", q)
+    q = re.sub(r"\b(?:dhara|entha|enthaa|kimat|kimmat)\b", "price", q)
+    q = re.sub(r"\b(?:atyanta choukaga|sabse saste|sabse sasti|lowest priced)\b", "cheapest", q)
+    q = re.sub(r"\b(?:top[- ]rated|best[- ]rated|highest[- ]rated|highest rating|sabse achi rating)\b", "toprated", q)
+    q = re.sub(r"\b(?:rated |rating )?(?:at least )?(\d+(?:\.\d+)?)\s*(?:\+|and above|or higher|or more)\s*(?:stars?|rating)\b", r"minstars \1", q)
+    q = re.sub(r"\b(?:at least )?(\d+(?:\.\d+)?) stars?(?: and above| or higher| or more)?\b", r"minstars \1", q)
+    q = re.sub(r"\b(?:rated|rating) (?:at least )?(\d+(?:\.\d+)?)(?:\s*(?:\+|and above|or higher|or more))?(?: stars?)?", r"minstars \1", q)
+    q = re.sub(r"\b(?:price )?(low to high|high to low)\b",lambda m:"ascending" if m[1].startswith("low") else "descending",q)
+    q = re.sub(r"\b(?:sort by|sorted by) (ascending|descending|toprated)\b",r"\1",q)
     # Normalize Hinglish availability questions before routing departments and exclusions.
     possession = re.fullmatch(
         r"(?:kya\s+)?(?:tere|tumh?a{1,2}re|aapke|apke|aap ke|ap ke)\s+pa+s\s+(.+)",
@@ -283,9 +293,17 @@ def parse(q, catalog, old):
         params["puzzle_theme"] = "animals"
     if category in ("Kids Wear", "Kids School Shoes") and params.get("gender") == "kids":
         params.pop("gender")
-    size = re.search(r"\bsize (xs|s|m|l|xl|xxl|uk \d+)\b", q)
+    size = re.search(r"\bsize (xs|s|m|l|xl|xxl|uk ?\d+|\d{1,2})\b", q)
     if size:
-        params["size"] = size[1].upper()
+        selected = re.sub(r"UK\s*", "UK ", size[1].upper())
+        if selected.isdigit() and params.get("sub_category") in catalog.departments["Footwear"]:
+            selected = "UK "+selected
+        params["size"] = selected
+    stars = re.search(r"\bminstars (\d+(?:\.\d+)?)", q)
+    if stars:
+        params["min_rating"] = float(stars[1])
+    if re.search(r"\b(?:any|clear|remove) rating\b",q):
+        params.pop("min_rating",None)
     for value, unit in re.findall(
         r"\b(\d+(?:\.\d+)?)\s*(?:wala )?(" + "|".join(UNITS) + r")s?\b", q
     ):

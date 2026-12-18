@@ -1,11 +1,16 @@
 """Local MiniLM. Only reorder products already admitted by exact filters."""
 
+import re
+from threading import Lock
+
 import numpy as np
 from setup_data import MODEL
 
 
 class Ranker:
     def __init__(self):
+        self.cache = {}
+        self.lock = Lock()
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
@@ -33,5 +38,17 @@ class Ranker:
         return vec / np.maximum(np.linalg.norm(vec, axis=1, keepdims=True), 1e-9)
 
     def __call__(self, query, rows):
-        vectors = self.encode([query] + [r["title"] for r in rows])
-        return [rows[i] for i in np.argsort(-(vectors[1:] @ vectors[0]))]
+        # Cache per catalogue instance. Avoid padding a full department in one batch.
+        titles = [r["title"] for r in rows]
+        with self.lock:
+            missing = list(dict.fromkeys(t for t in titles if t not in self.cache))
+            for start in range(0, len(missing), 32):
+                batch = missing[start:start+32]
+                self.cache.update(zip(batch, self.encode(batch)))
+            vectors = np.stack([self.cache[t] for t in titles])
+        semantic = vectors @ self.encode([query])[0]
+        # Exact title terms complement embeddings for model names and codes.
+        tokens = set(re.findall(r"\w+", query.lower()))
+        matches = [len(tokens.intersection(re.findall(r"\w+", t.lower()))) for t in titles]
+        scores = 0.8 * semantic + 0.2 * np.array(matches) / max(1, len(tokens))
+        return [rows[i] for i in np.argsort(-scores, kind="stable")]

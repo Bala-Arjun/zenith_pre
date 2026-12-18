@@ -14,6 +14,22 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for query, size in (("size 32 jeans","32"),("running shoes size 8","UK 8")):
+        result, state=respond(cat,query)
+        assert result["action"]=="answer" and result["cited_product_ids"]
+        assert all(size in cat.products[k]["attributes"]["sizes"] for k in result["cited_product_ids"])
+    result,state=respond(cat,"naaku blue jeans 2000 lopu kavali")
+    assert state["filters"]=={"colour":"blue","sub_category":"Jeans","max_price":2000}
+    result,state=respond(cat,"show running shoes rated 4.5 and above")
+    assert result["action"]=="answer" and state["filters"]["min_rating"]==4.5
+    assert all(cat.products[k]["rating"]>=4.5 for k in result["cited_product_ids"])
+    best,_=respond(cat,"top rated",state)
+    assert best["action"]=="answer"
+    assert cat.products[best["cited_product_ids"][0]]["rating"]==max(
+        r["rating"] for r in cat.search(state["filters"]))
+    high,_=respond(cat,"jeans price high to low")
+    assert high["stated_prices"][0]["price_inr"]==max(
+        r["price_inr"] for r in cat.search({"sub_category":"Jeans"}))
     _, previous = respond(cat, "jeans")
     for query in ("bootcut jeans", "bellbottom jeans", "bell bottom jeans", "bell-bottom jeans", "show holographic backpacks"):
         reply,previous=respond(cat,query,previous)
