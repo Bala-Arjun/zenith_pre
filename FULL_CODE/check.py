@@ -134,6 +134,64 @@ def regressions(cat):
         "waterproof shoes",
     ):
         assert ask(unsupported, state)[0]["action"] == "refuse", unsupported
+    # Repeating a category refines the active search unless explicitly reset.
+    _, memory = ask("men's cotton kurta under 1500")
+    for q in ("show blue kurtas under 1500", "show blue kurtas"):
+        reply, memory = ask(q, memory)
+        assert reply["action"] == "answer" and reply["cited_product_ids"]
+        for sku in reply["cited_product_ids"]:
+            item = cat.products[sku]
+            assert item["price_inr"] < 1500
+            assert all(
+                value(item, k) == v
+                for k, v in {"gender": "men", "material": "cotton", "colour": "blue"}.items()
+            )
+    _, changed = ask("linen kurtas instead", memory)
+    assert changed["filters"]["material"] == "linen" and changed["filters"]["colour"] == "blue"
+    _, cleared = ask("any material", memory)
+    assert "material" not in cleared["filters"] and cleared["filters"]["max_price"] == 1499
+    _, fresh = ask("new search for kurtas", memory)
+    assert fresh["filters"] == {"sub_category": "Kurtas"}
+    for q in (
+        "blue running shoe price",
+        "show me the price of the blue running shoe",
+        "could you tell me the price of blue running shoes?",
+        "mujhe blue running shoes ka daam batao",
+    ):
+        reply, choice = ask(q, memory)
+        assert reply["action"] == "clarify" and len(choice["choices"]) >= 2, q
+        assert "material" not in choice["filters"] and "max_price" not in choice["filters"]
+        assert ask("second", choice)[0]["cited_product_ids"] == [choice["choices"][1]]
+    assert ask("show blue running shoes", choice)[0]["action"] == "answer"
+    assert ask("show blue running shoes in stock only")[0]["action"] == "answer"
+    stock, _ = ask("kadamb luma pro navy chappal in stock?")
+    assert stock["action"] == "answer" and stock["stated_facts"][0]["value"] == "out_of_stock"
+    for query in (
+        "show me the price of mens jeans",
+        "show me the material of mens jeans",
+        "what fit are the mens jeans",
+    ):
+        prompt, context = ask(query)
+        assert prompt["action"] == "clarify" and prompt["answer_text"].splitlines()[0].endswith("?")
+        selected, _ = ask("1", context)
+        assert (
+            selected["action"] == "answer"
+            and selected["cited_product_ids"] == context["choices"][:1]
+        )
+    assert ask("show mens jeans")[0]["action"] == "answer"
+    assert ask("show prices of mens jeans")[0]["action"] == "answer"
+    assert ask("kalamkar tidal fit fountain pen 20 wala pack kitne ka")[0]["action"] == "answer"
+    _, prior = ask("Men’s cotton kurta under ₹1,500")
+    proposal, pending = ask("manns jeans", prior)
+    assert proposal["answer_text"] == "Did you mean men’s jeans?"
+    assert proposal["action"] == "clarify" and not proposal["cited_product_ids"]
+    for reply in ("yes", "haan"):
+        confirmed, context = ask(reply, pending)
+        assert context["filters"] == {"gender": "men", "sub_category": "Jeans"}
+        assert confirmed["cited_product_ids"]
+    assert ask("no", pending)[1] == {}
+    assert ask("women jeans", pending)[1]["filters"]["gender"] == "women"
+    assert ask("manns shirts")[0]["action"] == "clarify"
     for category in set(cat.types.values()):
         first, context = ask(category)
         repeated, _ = ask(category, context)
@@ -184,8 +242,28 @@ def ui():
     assert not app.exception and len(app.dataframe) == 1
     app.toggle[1].set_value(True).run()
     assert not app.exception and len(app.dataframe) == 1
-    app.chat_input[0].set_value("1").run()
+    assert any("Which product" in m.value for m in app.markdown)
+    app.button(key="quick0-0").click().run()
     assert app.session_state["history"][-1][1]["action"] == "answer"
+    app.chat_input[0].set_value("SKU-1ZMXLG4J").run()
+    assert not app.exception and not app.json
+    assert any(
+        "SKU-1ZMXLG4J" in m.value and "Waist rise" in m.value and "stretch denim" in m.value
+        for m in app.markdown
+    )
+    app.chat_input[0].set_value("free delivery").run()
+    assert any("Store policy · §2.1" in m.value for m in app.markdown)
+    app.chat_input[0].set_value("Men’s cotton kurta under ₹1,500").run()
+    app.chat_input[0].set_value("manns jeans").run()
+    assert any("Did you mean men’s jeans?" in h.value for h in app.subheader)
+    next(b for b in app.button if b.label == "Yes").click().run()
+    assert app.session_state["history"][-1][2]["filters"] == {
+        "gender": "men",
+        "sub_category": "Jeans",
+    }
+    app.chat_input[0].set_value("manns jeans").run()
+    next(b for b in app.button if b.label == "No").click().run()
+    assert not app.exception and app.session_state["history"][-1][2] == {}
     app.radio(key="workspace").set_value("Evaluation").run()
     assert not app.exception and len(app.dataframe) == 1
     app.radio(key="workspace").set_value("How it works").run()
