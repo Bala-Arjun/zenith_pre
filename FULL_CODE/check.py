@@ -14,6 +14,16 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for greeting in ("Hi!", "Hello", "hey there", "Namaste"):
+        assert "How may I help" in respond(cat, greeting)[0]["answer_text"]
+    for typo in ("la dies jeans", "la dies je ans", "la dies shirts"):
+        prompt, pending = respond(cat, typo)
+        assert prompt["answer_text"].startswith("Did you mean women’s")
+        _, pending = respond(cat, "hi", pending)
+        confirmed, state = respond(cat, "yes", pending)
+        assert confirmed["cited_product_ids"] and state["filters"]["gender"] == "women"
+    assert respond(cat, "hello, show jeans")[0]["cited_product_ids"]
+
     def ask(q, state=None):
         return respond(cat, q, state)
 
@@ -65,11 +75,15 @@ def regressions(cat):
     ]:
         r, s = ask("show running shoes " + phrase)
         assert r["action"] == "answer", phrase
-        assert s["filters"].get("min_price", 0) == lo and s["filters"].get("max_price") == hi
+        assert (
+            s["filters"].get("min_price", 0) == lo
+            and s["filters"].get("max_price") == hi
+        )
         expected = {
             k
             for k, p in cat.products.items()
-            if p["sub_category"] == "Running Shoes" and lo <= p["price_inr"] <= (hi or 10**9)
+            if p["sub_category"] == "Running Shoes"
+            and lo <= p["price_inr"] <= (hi or 10**9)
         }
         assert {p["product_id"] for p in cat.search(s["filters"])} == expected, phrase
     _, s = ask("show running shoes above 1000")
@@ -144,12 +158,21 @@ def regressions(cat):
             assert item["price_inr"] < 1500
             assert all(
                 value(item, k) == v
-                for k, v in {"gender": "men", "material": "cotton", "colour": "blue"}.items()
+                for k, v in {
+                    "gender": "men",
+                    "material": "cotton",
+                    "colour": "blue",
+                }.items()
             )
     _, changed = ask("linen kurtas instead", memory)
-    assert changed["filters"]["material"] == "linen" and changed["filters"]["colour"] == "blue"
+    assert (
+        changed["filters"]["material"] == "linen"
+        and changed["filters"]["colour"] == "blue"
+    )
     _, cleared = ask("any material", memory)
-    assert "material" not in cleared["filters"] and cleared["filters"]["max_price"] == 1499
+    assert (
+        "material" not in cleared["filters"] and cleared["filters"]["max_price"] == 1499
+    )
     _, fresh = ask("new search for kurtas", memory)
     assert fresh["filters"] == {"sub_category": "Kurtas"}
     for q in (
@@ -160,19 +183,26 @@ def regressions(cat):
     ):
         reply, choice = ask(q, memory)
         assert reply["action"] == "clarify" and len(choice["choices"]) >= 2, q
-        assert "material" not in choice["filters"] and "max_price" not in choice["filters"]
+        assert (
+            "material" not in choice["filters"] and "max_price" not in choice["filters"]
+        )
         assert ask("second", choice)[0]["cited_product_ids"] == [choice["choices"][1]]
     assert ask("show blue running shoes", choice)[0]["action"] == "answer"
     assert ask("show blue running shoes in stock only")[0]["action"] == "answer"
     stock, _ = ask("kadamb luma pro navy chappal in stock?")
-    assert stock["action"] == "answer" and stock["stated_facts"][0]["value"] == "out_of_stock"
+    assert (
+        stock["action"] == "answer"
+        and stock["stated_facts"][0]["value"] == "out_of_stock"
+    )
     for query in (
         "show me the price of mens jeans",
         "show me the material of mens jeans",
         "what fit are the mens jeans",
     ):
         prompt, context = ask(query)
-        assert prompt["action"] == "clarify" and prompt["answer_text"].splitlines()[0].endswith("?")
+        assert prompt["action"] == "clarify" and prompt["answer_text"].splitlines()[
+            0
+        ].endswith("?")
         selected, _ = ask("1", context)
         assert (
             selected["action"] == "answer"
@@ -180,7 +210,10 @@ def regressions(cat):
         )
     assert ask("show mens jeans")[0]["action"] == "answer"
     assert ask("show prices of mens jeans")[0]["action"] == "answer"
-    assert ask("kalamkar tidal fit fountain pen 20 wala pack kitne ka")[0]["action"] == "answer"
+    assert (
+        ask("kalamkar tidal fit fountain pen 20 wala pack kitne ka")[0]["action"]
+        == "answer"
+    )
     _, prior = ask("Men’s cotton kurta under ₹1,500")
     proposal, pending = ask("manns jeans", prior)
     assert proposal["answer_text"] == "Did you mean men’s jeans?"
@@ -201,7 +234,8 @@ def regressions(cat):
         ), category
         r, _ = ask("show " + category)
         assert r["cited_product_ids"] and all(
-            cat.products[sku]["sub_category"] == category for sku in r["cited_product_ids"]
+            cat.products[sku]["sub_category"] == category
+            for sku in r["cited_product_ids"]
         ), category
 
 
@@ -211,7 +245,9 @@ def validate(cat):
 
     rows = [
         json.loads(s)
-        for s in (ROOT / "submission/R3_predictions.jsonl").read_text("utf8").splitlines()
+        for s in (ROOT / "submission/R3_predictions.jsonl")
+        .read_text("utf8")
+        .splitlines()
     ]
     with (DATA / "questions_test.csv").open(encoding="utf-8-sig") as f:
         ids = [q["question_id"] for q in csv.DictReader(f)]
@@ -229,12 +265,17 @@ def validate(cat):
             assert f"[{sku}] · ₹{price['price_inr']:,}" in r["answer_text"]
         for claim in r["stated_facts"]:
             assert claim["product_id"] in r["cited_product_ids"]
-            assert value(cat.products[claim["product_id"]], claim["field"]) == claim["value"]
+            assert (
+                value(cat.products[claim["product_id"]], claim["field"])
+                == claim["value"]
+            )
     print("150 predictions validated against source records.")
 
 
 def ui():
-    app = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=45).run()
+    app = AppTest.from_file(
+        str(Path(__file__).with_name("app.py")), default_timeout=45
+    ).run()
     assert not app.exception
     app.chat_input[0].set_value("blue running shoe price").run()
     assert not app.exception and len(app.expander) >= 2
@@ -248,7 +289,9 @@ def ui():
     app.chat_input[0].set_value("SKU-1ZMXLG4J").run()
     assert not app.exception and not app.json
     assert any(
-        "SKU-1ZMXLG4J" in m.value and "Waist rise" in m.value and "stretch denim" in m.value
+        "SKU-1ZMXLG4J" in m.value
+        and "Waist rise" in m.value
+        and "stretch denim" in m.value
         for m in app.markdown
     )
     app.chat_input[0].set_value("free delivery").run()

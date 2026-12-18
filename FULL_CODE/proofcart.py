@@ -20,13 +20,19 @@ def value(row, key):
 
 class Catalog:
     def __init__(self, semantic=True):
-        rows = [json.loads(s) for s in (DATA / "catalogue.jsonl").read_text("utf8").splitlines()]
+        rows = [
+            json.loads(s)
+            for s in (DATA / "catalogue.jsonl").read_text("utf8").splitlines()
+        ]
         self.products = {r["product_id"]: r for r in rows}
         if len(self.products) != 5000:
             raise ValueError("Expected 5,000 distinct product IDs")
         sections = (DATA / "policy.md").read_text("utf8").split("### ")[1:]
         self.policy = {
-            s.split()[0]: s.split("\n", 1)[1].split("\n## ")[0].strip().replace("**", "")
+            s.split()[0]: s.split("\n", 1)[1]
+            .split("\n## ")[0]
+            .strip()
+            .replace("**", "")
             for s in sections
         }
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
@@ -48,7 +54,14 @@ class Catalog:
                 self.types[term[:-1]] = cat
             self.db.execute(
                 "INSERT INTO items VALUES(?,?,?,?,?,?)",
-                (r["product_id"], r["brand"].lower(), line, cat, r["price_inr"], r["stock_status"]),
+                (
+                    r["product_id"],
+                    r["brand"].lower(),
+                    line,
+                    cat,
+                    r["price_inr"],
+                    r["stock_status"],
+                ),
             )
         self.patterns = sorted(self.types, key=len, reverse=True)
         self.attrs = {
@@ -99,7 +112,9 @@ class Catalog:
             self.ranker = Ranker()
 
     def search(self, params):
-        if not any(k in params for k in ("line", "brand", "sub_category", "product_id")):
+        if not any(
+            k in params for k in ("line", "brand", "sub_category", "product_id")
+        ):
             return []
         sql = "SELECT product_id FROM items WHERE price BETWEEN ? AND ?"
         args = [params.get("min_price", 0), params.get("max_price", 10**9)]
@@ -110,20 +125,40 @@ class Catalog:
                 args.append(attrs.pop(key))
         if params.get("available"):
             sql += " AND stock!='out_of_stock'"
-        for k in ("available", "min_price", "max_price", "wireless", "min_in", "variant", "size"):
+        for k in (
+            "available",
+            "min_price",
+            "max_price",
+            "wireless",
+            "min_in",
+            "variant",
+            "size",
+        ):
             attrs.pop(k, None)
         found = []
         for (sku,) in self.db.execute(sql + " ORDER BY price,product_id", args):
             r = self.products[sku]
             if "size" in params and params["size"] not in (value(r, "sizes") or []):
                 continue
-            if params.get("wireless") and value(r, "connectivity") not in ("wireless", "bluetooth"):
+            if params.get("wireless") and value(r, "connectivity") not in (
+                "wireless",
+                "bluetooth",
+            ):
                 continue
-            if "variant" in params and params["variant"] != r["title"].lower().split()[2]:
+            if (
+                "variant" in params
+                and params["variant"] != r["title"].lower().split()[2]
+            ):
                 continue
-            if "min_in" in params and (value(r, "fits_laptop_upto_in") or 0) < params["min_in"]:
+            if (
+                "min_in" in params
+                and (value(r, "fits_laptop_upto_in") or 0) < params["min_in"]
+            ):
                 continue
-            if all(value(r, k) == v or str(value(r, k)).lower() == v for k, v in attrs.items()):
+            if all(
+                value(r, k) == v or str(value(r, k)).lower() == v
+                for k, v in attrs.items()
+            ):
                 found.append(r)
         return found
 
@@ -142,10 +177,14 @@ def verified(cat, result):
     for p in prices:
         sku = p["product_id"]
         price = cat.products[sku]["price_inr"]
-        if p["price_inr"] != price or f"[{sku}] · ₹{price:,}" not in result["answer_text"]:
+        if (
+            p["price_inr"] != price
+            or f"[{sku}] · ₹{price:,}" not in result["answer_text"]
+        ):
             return False
     return all(
-        f["product_id"] in ids and value(cat.products[f["product_id"]], f["field"]) == f["value"]
+        f["product_id"] in ids
+        and value(cat.products[f["product_id"]], f["field"]) == f["value"]
         for f in result["stated_facts"]
     )
 
@@ -180,6 +219,18 @@ def respond(cat, query, memory=None, qid="live"):
         result["latency_ms"] = round((perf_counter() - start) * 1000, 3)
         return result, state if state is not None else old
 
+    greeting = re.match(
+        r"^(?:hi+|hello+|hey+|namaste|good (?:morning|afternoon|evening))(?: there)?(?: proofcart)?(?:\s+|$)",
+        q,
+    )
+    if greeting:
+        q = q[greeting.end() :].strip()
+        if not q:
+            result.update(
+                action="clarify",
+                answer_text="Hi! How may I help you today? I can find products, compare prices or explain store policies.",
+            )
+            return finish()
     if old.get("suggestion"):
         suggestion = old["suggestion"]
         old = old["previous"]
@@ -187,7 +238,8 @@ def respond(cat, query, memory=None, qid="live"):
             query = q = suggestion
         elif q in {"no", "n", "nope", "nahi", "nah", "cancel"}:
             result.update(
-                action="clarify", answer_text="What would you like to search for instead?"
+                action="clarify",
+                answer_text="What would you like to search for instead?",
             )
             return finish({})
 
@@ -196,8 +248,12 @@ def respond(cat, query, memory=None, qid="live"):
         q,
     ):
         return finish()
-    if re.search(r"\b(?:under|below|above|at least|up to|between|within|from)\s*\d+\.\d+", q):
-        result.update(action="clarify", answer_text="Could you give the budget in whole rupees?")
+    if re.search(
+        r"\b(?:under|below|above|at least|up to|between|within|from)\s*\d+\.\d+", q
+    ):
+        result.update(
+            action="clarify", answer_text="Could you give the budget in whole rupees?"
+        )
         return finish()
     if re.search(r"\d{12,}", q):
         return finish()
@@ -210,7 +266,9 @@ def respond(cat, query, memory=None, qid="live"):
         )
         return finish()
     if q in ("start over", "new search", "reset", "clear filters"):
-        result.update(action="clarify", answer_text="What would you like to look for next?")
+        result.update(
+            action="clarify", answer_text="What would you like to look for next?"
+        )
         return finish({})
     if re.match(r"^(?:new search|start over|reset|clear filters) ", q):
         old = {}
@@ -223,7 +281,8 @@ def respond(cat, query, memory=None, qid="live"):
         a, b = [int(n) - 1 for n in pair.groups()]
         if max(a, b) >= len(choices) or a == b:
             result.update(
-                action="clarify", answer_text="Choose two different numbers from the current list."
+                action="clarify",
+                answer_text="Choose two different numbers from the current list.",
             )
             return finish()
         q = f"compare {choices[a].lower()} vs {choices[b].lower()}"
@@ -231,12 +290,28 @@ def respond(cat, query, memory=None, qid="live"):
         r"(?:option |number )?([1-6]|first|second|third|fourth|fifth|sixth)(?: one)?", q
     )
     if pick and choices:
-        index = "1 2 3 4 5 6 first second third fourth fifth sixth".split().index(pick[1]) % 6
+        index = (
+            "1 2 3 4 5 6 first second third fourth fifth sixth".split().index(pick[1])
+            % 6
+        )
         if index >= len(choices):
             return finish()
         q = choices[index].lower()
     # Ask before applying uncertain gender spellings across product categories.
     candidate = re.sub(r"\bm[ae]n{2,}s*\b", "men", q)
+    # Rejoin accidental spaces only for recognized words, then ask for confirmation.
+    joined = []
+    for token in candidate.split():
+        merged = joined[-1] + token if joined else ""
+        if merged in {"ladies", "womens", "mens", "female", "male", "women", "men"} or (
+            len(merged) >= 4
+            and merged in cat.spellings
+            and (joined[-1] not in cat.allowed or token not in cat.allowed)
+        ):
+            joined[-1] = clean(merged)
+        else:
+            joined.append(token)
+    candidate = " ".join(joined)
     candidate = re.sub(r"\bwom[ae]n{2,}s*\b", "women", candidate)
     if candidate != q:
         candidate = correct_terms(candidate, cat)
@@ -248,7 +323,9 @@ def respond(cat, query, memory=None, qid="live"):
         return finish()
     q = correct_terms(q, cat)
     explicit = parse(q, cat, {})
-    params = parse(q, cat, old.get("filters", {})) if old.get("filters") else explicit.copy()
+    params = (
+        parse(q, cat, old.get("filters", {})) if old.get("filters") else explicit.copy()
+    )
     if old.get("waiting"):
         params = old["waiting"] | params
     if params.get("min_price", 0) > params.get("max_price", 10**12):
@@ -266,7 +343,8 @@ def respond(cat, query, memory=None, qid="live"):
         )
     ):
         result.update(
-            action="clarify", answer_text="Which product type should I look for within that budget?"
+            action="clarify",
+            answer_text="Which product type should I look for within that budget?",
         )
         return finish({"waiting": params})
     if (
@@ -282,7 +360,8 @@ def respond(cat, query, memory=None, qid="live"):
     if "brand" not in params and "line" not in params and "sub_category" in params:
         # Do not silently drop an unfamiliar brand or unsupported product constraint.
         if any(
-            t not in cat.allowed and not re.fullmatch(r"\d+(-\d+)?(\.\d+)?(w|ml|l|mm|mah|cm)?", t)
+            t not in cat.allowed
+            and not re.fullmatch(r"\d+(-\d+)?(\.\d+)?(w|ml|l|mm|mah|cm)?", t)
             for t in q.split()
         ):
             return finish()
@@ -291,7 +370,8 @@ def respond(cat, query, memory=None, qid="live"):
         and not explicit
         and params == old.get("filters")
         and not re.search(
-            "under|above|between|within|up to|dikhao|remove|clear|fabric|made of|fit|sizes", q
+            "under|above|between|within|up to|dikhao|remove|clear|fabric|made of|fit|sizes",
+            q,
         )
         and not re.search(
             r"price|stock|kitn|warranty|cheap|sabse|sast|rating|size|available|material|discount|sku-|show|colour|color|cost|rate|battery|weight|water resistant|dishwasher|induction",
@@ -309,18 +389,22 @@ def respond(cat, query, memory=None, qid="live"):
     # Distinguish "blue colour" and "any material" from questions about a field.
     for k in ("colour", "fit", "material"):
         if k in requested and (
-            k in explicit or re.search(r"\b(any|remove|clear) (material|fit|colou?r)\b", q)
+            k in explicit
+            or re.search(r"\b(any|remove|clear) (material|fit|colou?r)\b", q)
         ):
             requested.remove(k)
     field = requested[0] if requested else None
     # A request to display a specific fact remains a lookup even if it begins with "show".
     lookup = bool(
         re.search(
-            r"\b(?:price|rate|cost|how much|kitne|kitna|kitni|daam|keemat|rating|warranty)\b", q
+            r"\b(?:price|rate|cost|how much|kitne|kitna|kitni|daam|keemat|rating|warranty)\b",
+            q,
         )
     )
     browsing = bool(
-        re.search(r"\b(?:show|list|find|dikhao|chahiye|options|suggest|recommend|prices)\b", q)
+        re.search(
+            r"\b(?:show|list|find|dikhao|chahiye|options|suggest|recommend|prices)\b", q
+        )
     )
     if field == "sizes" and (params.get("bed_size") or "size" in explicit):
         field = None
@@ -329,7 +413,12 @@ def respond(cat, query, memory=None, qid="live"):
     stock_question = bool(
         re.search(r"\b(?:is|are|kya|hai|status)\b", q) or query.strip().endswith("?")
     )
-    if field == "stock_status" and "available" in params and not lookup and not stock_question:
+    if (
+        field == "stock_status"
+        and "available" in params
+        and not lookup
+        and not stock_question
+    ):
         field = None
     elif field == "stock_status" and lookup and re.search(r"\bprice\b", q):
         field = "price_inr"
@@ -346,7 +435,9 @@ def respond(cat, query, memory=None, qid="live"):
     cheap = re.search(r"cheapest|lowest|sabse (sast|kam)|least expensive", q)
     expensive = re.search(r"most expensive|sabse meh", q)
     compare = (
-        re.search(r" (?:vs|versus|ya|or) ", q) if re.search("cheap|sasta|compare", q) else None
+        re.search(r" (?:vs|versus|ya|or) ", q)
+        if re.search("cheap|sasta|compare", q)
+        else None
     )
     heading = ""
     if compare:
@@ -354,7 +445,9 @@ def respond(cat, query, memory=None, qid="live"):
         first = parse(left, cat, {})
         second = parse(right, cat, {})
         shared = {
-            k: v for k, v in (first | second).items() if k in ("brand", "line", "sub_category")
+            k: v
+            for k, v in (first | second).items()
+            if k in ("brand", "line", "sub_category")
         }
         groups = [cat.search(shared | part) for part in (first, second)]
         if not all(groups):
@@ -376,14 +469,19 @@ def respond(cat, query, memory=None, qid="live"):
         heading = "Highest price" if expensive else "Lowest price"
         field = "price_inr"
     # A shopper requesting a specific fact may still begin with "show me".
-    fact_question = field and (not re.search(r"\b(prices|ratings|list all|options with)\b", q))
+    fact_question = field and (
+        not re.search(r"\b(prices|ratings|list all|options with)\b", q)
+    )
     listing = (
         not fact_question
         and not lookup
         and not (field == "stock_status" and stock_question)
         and (
             browsing
-            or (not field and any(k in params for k in ("min_price", "max_price", "available")))
+            or (
+                not field
+                and any(k in params for k in ("min_price", "max_price", "available"))
+            )
         )
     )
     if not field and ("line" in params or "brand" in params) and not listing:
