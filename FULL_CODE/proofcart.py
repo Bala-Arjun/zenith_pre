@@ -249,7 +249,7 @@ def respond(cat, query, memory=None, qid="live"):
     result = {
         "question_id": qid,
         "action": "refuse",
-        "answer_text": "I don't have that information in the catalogue or policy.",
+        "answer_text": "I don't have a confirmed match for that request. Can you please rephrase your request?",
         "cited_product_ids": [],
         "cited_policy_sections": [],
         "stated_prices": [],
@@ -552,7 +552,6 @@ def respond(cat, query, memory=None, qid="live"):
         rows = cat.search(params)
     state = {"filters": old.get("filters", {}) if pair else params}
     if not rows:
-        result["answer_text"] = "I don't have a confirmed match for that request."
         return finish(state if params else {})
     if (cheap or expensive) and not compare:
         rows = [rows[-1] if expensive else rows[0]]
@@ -574,6 +573,16 @@ def respond(cat, query, memory=None, qid="live"):
             )
         )
     )
+    # A general assortment question ("do you sell jeans?") differs from a
+    # stock lookup for a specific model or variant ("do you have the blue pair?").
+    availability = re.search(
+        r"\b(?:do you (?:have|sell|carry|offer)|can i buy|hai kya|mil(?:ega|egi|enge))\b", q
+    )
+    specific = any(k in params for k in ("line","brand","colour","variant","size","product_id")) or re.search(
+        r"\b(?:the|this|that|yeh|ye|woh)\b", q
+    )
+    if not field and availability and specific and not browsing and not listing:
+        field = "stock_status"
     if not field and ("line" in params or "brand" in params) and not listing:
         field = "price_inr"
     vals = {str(value(r, field)) for r in rows} if field else set()
@@ -593,7 +602,14 @@ def respond(cat, query, memory=None, qid="live"):
         return finish(state)
     if ambiguous:
         result["action"] = "clarify"
-        state["pending"] = field
+        state["pending"] = differences[0]
+        # Surface distinct answers even when the first six results are identical.
+        representatives = {}
+        for row in rows:
+            representatives.setdefault(str(value(row, differences[0])), row)
+        if len({str(value(row, differences[0])) for row in rows[:6]}) == 1:
+            alternative = list(representatives.values())[1]
+            rows = [rows[0], alternative] + [row for row in rows[1:] if row is not alternative]
         labels = {
             "price_inr": "the price",
             "stock_status": "availability",
@@ -608,6 +624,13 @@ def respond(cat, query, memory=None, qid="live"):
         heading = f"Which product should I check for {topic}?"
     else:
         result["action"] = "answer"
+        if not heading and availability and field in (None, "stock_status"):
+            available = [row for row in rows if row["stock_status"] != "out_of_stock"]
+            if available:
+                rows = available
+                heading = "Yes, we have matching products in stock." if len(rows)>1 else "Yes, we have this in stock."
+            else:
+                heading = "We carry this selection, but it’s currently out of stock."
         if cat.ranker and len(rows) > 1 and not (field or compare):
             rows = cat.ranker(query, rows[:32])
     lines = []
