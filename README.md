@@ -6,7 +6,52 @@ ProofCart helps shoppers search Saffron Retail’s synthetic catalogue in Englis
 
 The assistant searches **5,000 products across 91 product types** and **30 policy sections** from the 1 October 2026 snapshot. It runs on CPU after a one-time online setup. No API key, hosted inference service or GPU is required.
 
-[Run the demo](#run-the-demo) · [Review the predictions](submission/R3_predictions.jsonl) · [Reproduce the results](#reproduce-the-results) · [Inspect the code](#how-a-question-becomes-an-answer)
+[Run the demo](#run-the-demo) · [Jury questions](#jury-questions) · [RT-03 checklist](#rt-03-checklist) · [Review predictions](submission/R3_predictions.jsonl) · [Reproduce results](#reproduce-the-results)
+
+## Jury questions
+
+### How is ProofCart different from traditional AI?
+
+The key design choice is **which decisions the model can make**. A keyword search may miss “something to boil water” because the shopper never typed “kettle”. ProofCart can recognize the purpose using bilingual clues or local MiniLM embeddings. It asks whether to search for electric kettles before showing products.
+
+A general-purpose chatbot can generate a plausible price from its training. In ProofCart, MiniLM can suggest a product type or rank eligible items. It cannot set a price, change stock, override a budget or write a return policy. Python builds the reply from retrieved records and fixed response templates. The system uses an embedding model and does not require an instruction-generating model.
+
+### Where could it be used?
+
+| Setting | Example use | What it would need |
+|---|---|---|
+| Online store | Help shoppers narrow a catalogue by fit, material and budget | A maintained product feed and the store’s current policies |
+| In-store kiosk | Compare variants when connectivity is unreliable | A local snapshot with a visible refresh date |
+| Customer support | Find the return or warranty section behind an answer | Approved policy documents with stable section IDs |
+| Sales counter | Help staff interpret short English and Hinglish requests | Local product vocabulary and tests for that retailer’s catalogue |
+
+These are potential deployments. The prototype works with the supplied Saffron Retail snapshot. It cannot promise live availability, look up a customer’s order, take payment or authorize a refund.
+
+### How does ProofCart guard against hallucinations?
+
+| Risk | Safeguard | How to check |
+|---|---|---|
+| A real but irrelevant substitute | Apply product constraints before ranking. Decline a missing fit. | Compare [bootcut and skinny jeans](#does-proofcart-respect-the-requested-fit). |
+| A guessed variant | Compare the requested facts across matches. Ask a short question when they differ. | Ask “Blue running shoe kitne ka hai?” and pick a cited option. |
+| An invented price | Read the selling price from `price_inr`. Check the structured price and the displayed SKU–price pair against the record. | Open **Product details** and compare the price with the cited record. |
+| An unsupported property | Treat missing information as unknown. | Ask for waterproof running shoes. Water resistance alone cannot establish waterproofing. |
+| A fabricated store rule | Retrieve the relevant policy text and cite its subsection. Decline unsupported questions. | Compare “Free delivery kitne ke order pe milti hai?” with “EMI available?” |
+
+Before a reply reaches the UI or prediction file, [`verified()`](FULL_CODE/proofcart.py) checks that cited IDs and sections exist and that structured product facts agree with the cited records. A failed check replaces the response with a refusal. **The verifier checks record consistency.** It cannot prove that every sentence is supported or that the shopper’s intent was interpreted correctly. The [development results](#results-and-scope) show zero fabricated prices on 40 labeled questions. Unseen queries can still expose errors.
+
+## RT-03 checklist
+
+The [official challenge](https://www.zenith2k26.tech/problem-statements/?id=RT-03) asks for grounded product discovery over a fixed catalogue. The [detailed R3 brief](https://www.zenith2k26.tech/problem-statements/R3.md) defines the output format, scoring and submission rules.
+
+| Requirement | Where reviewers can verify it |
+|---|---|
+| Working chat for short, code-mixed questions | Launch [the Streamlit app](FULL_CODE/app.py) and try the [walkthrough](#two-minute-walkthrough). |
+| Product and policy evidence | Inspect product IDs on cards, policy section numbers in replies and the citation fields in [the JSONL](submission/R3_predictions.jsonl). |
+| Explicit answer, clarification and refusal | Compare `skinny jeans`, `blue running shoe kitne ka hai` and `bootcut jeans`. Check the action recorded under **Evaluation**. |
+| Grounding, helpfulness and refusal accuracy | Run [check.py](FULL_CODE/check.py) for the organizer’s evaluator. Each fabricated price costs three points, while a perfect question earns one. |
+| Per-query latency and token cost | Select **Evaluation → Query report**. Inspect `latency_ms`, `tokens_in` and `tokens_out` for test, practice or live queries. |
+| Multi-turn budget constraint (stretch) | Ask for men’s cotton kurtas, then set a budget and ask for the cheapest option. Check that each constraint survives. |
+| Offline operation and submission | Run the [offline check](FULL_CODE/offline_check.py) on the prepared machine. See [packaging instructions](#limits-and-submission) for the code and all 150 predictions. |
 
 ## Run the demo
 
