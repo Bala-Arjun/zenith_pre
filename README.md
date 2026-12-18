@@ -48,7 +48,9 @@ The local ranker uses [all-MiniLM-L6-v2](https://huggingface.co/sentence-transfo
 
 - **language.py** normalizes common English and Romanized Hindi phrases, finds split or misspelled brands and lines with RapidFuzz, and extracts attributes, units, stock, budgets and policy intent.
 - **proofcart.py** builds an in-memory SQLite index over 5,000 records. Exact attribute checks distinguish missing values from false. An absent warranty follows §3.1. Product prices come from price_inr. Explicit stock filters exclude out-of-stock items. Other results include stock status.
-- **semantic.py** ranks up to 32 price-ordered eligible options by cosine similarity for browsing. Comparisons and price extrema use exact values. The UI shows up to six matches. Structured facts and price citations are checked against source records before display.
+- **semantic.py** ranks all eligible browsing matches using MiniLM cosine similarity (80%) and title word overlap (20%). Title vectors are cached in memory in batches of 32. Available items appear first during ordinary browsing. Explicit price and rating sorts use catalogue values. Ratings break ties by review count, then lower price. The UI shows up to six matches.
+
+Try “size 32 jeans”, “running shoes rated 4.5 and above”, “top rated”, “price low to high” or “naaku blue jeans 2000 lopu kavali”. Star filters use an inclusive minimum and exclude unrated products. Romanized Telugu support covers a few common shopping phrases.
 - **app.py** keeps per-session filters, choices and pending questions. Follow-ups can refine a search. Repeating a product type keeps earlier filters. Say “any material” or “any colour” to clear a filter. Change the product type or say “new search for kurtas” to start fresh. Use New conversation to clear context. No chat database is written.
 - **predict.py** keeps independent state per conversation ID. **check.py** exercises all 91 types, clarification, unsupported requests, tampered prices, multi-turn filters, Streamlit and submission integrity.
 

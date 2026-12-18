@@ -475,7 +475,7 @@ for index, (question, r, state) in enumerate(history):
                 with st.expander("Product details · " + sku):
                     product_details(product)
         if len(ids) > 1 and filters.get("sub_category"):
-            for col, text in zip(st.columns(3), ["Cheapest", "In stock only", "Remove budget"]):
+            for col, text in zip(st.columns(4), ["Cheapest", "Top rated", "In stock only", "Remove budget"]):
                 col.button(text, on_click=send, args=(text,), width="stretch")
     status = {"answer":"Answered", "clarify":"Waiting for your reply", "refuse":"No verified answer"}
     label = "Outside our catalogue" if state.get("outside_catalogue") else status[r["action"]]
