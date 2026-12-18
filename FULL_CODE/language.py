@@ -160,7 +160,7 @@ def clean(q):
     q = re.sub(r"^bhai\s+", "", q)
     # Normalize Hinglish availability questions before routing departments and exclusions.
     possession = re.fullmatch(
-        r"(?:kya\s+)?(?:tere|tumhare|tumhaare|aapke|apke|aap ke|ap ke)\s+pa+s\s+(.+)",
+        r"(?:kya\s+)?(?:tere|tumh?a{1,2}re|aapke|apke|aap ke|ap ke)\s+pa+s\s+(.+)",
         q.strip(" ?!."),
     )
     if possession:

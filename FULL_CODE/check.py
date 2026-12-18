@@ -14,6 +14,20 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for query in ("do u have the blue running shoe", "blue running shoes hai kya",
+                  "tumhare paas blue running shoes hai kya", "do you have the Sanchayo NimbusMax steel container set"):
+        result, memory = respond(cat,query)
+        assert result["action"]=="clarify" and memory["pending"]=="stock_status",query
+        assert len({cat.products[k]["stock_status"] for k in memory["choices"]})>1
+        picked,_=respond(cat,"2",memory)
+        assert picked["action"]=="answer" and picked["cited_product_ids"]==[memory["choices"][1]]
+    assert respond(cat,"show blue running shoes")[0]["action"]=="answer"
+    _, options=respond(cat,"show blue running shoes")
+    assert respond(cat,"what is its price?",options)[0]["action"]=="clarify"
+    assert respond(cat, "tumare paas laptop hai kya")[0]["answer_text"] == "No, we don’t sell laptops."
+    assert respond(cat, "tumare paas jeans hai kya")[0]["answer_text"].startswith("Yes, we have")
+    for unclear in ("tumare paas xyzabc hai kya", "show jeans under 1"):
+        assert "Can you please rephrase your request?" in respond(cat, unclear)[0]["answer_text"]
     for query in ("tere paas laptop hai kya?", "kya aapke pas laptop hai?", "bhai tumhare paas laptops hain?"):
         reply, state = respond(cat, query)
         assert reply["answer_text"] == "No, we don’t sell laptops." and state.get("outside_catalogue")
