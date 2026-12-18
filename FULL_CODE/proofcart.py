@@ -286,6 +286,9 @@ def respond(cat, query, memory=None, qid="live"):
             return finish()
     department = department_for(cat, q)
     if department or re.fullmatch(
+        r"(?:(?:aap|tum|aap log|tum log|aapke paas|tumhare paas|tere paas) )?"
+        r"kya(?: kya)?(?: (?:products?|items?|samaan|saman|sab))?"
+        r"(?: (?:bechte|bechthe|bechta|bhejte|bhejthe|milta|milte|rakhte))?(?: hai| hain| ho| h)|"
         r"(?:please )?(?:(?:what|which)(?: products| items| categories| all)? (?:do you (?:sell|carry|have|offer)|are available)|"
         r"(?:can you )?(?:show|list|browse)(?: me)?(?: all| the| your)? (?:categories|catalogue|catalog|products|items)|what can i buy(?: here)?)(?: please)?",
         q,
