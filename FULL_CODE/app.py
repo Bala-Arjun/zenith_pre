@@ -75,15 +75,21 @@ border-radius:50%;background:repeating-radial-gradient(circle,#c1ef8a60 0 1px,tr
 )
 
 
-@st.cache_resource
-def load_catalog():
+def catalog_ready(catalog):
+    return hasattr(catalog, "department_names") and hasattr(catalog, "departments")
+
+
+@st.cache_resource(validate=catalog_ready)
+def load_catalog(revision):
+    # Include imported search code in the cache key across Streamlit hot reloads.
     return Catalog()
 
 
 if not (DATA / "catalogue.jsonl").exists():
     st.error("Run python FULL_CODE/setup_data.py from the project folder first.")
     st.stop()
-cat = load_catalog()
+cat = load_catalog(tuple(Path(__file__).with_name(name).stat().st_mtime_ns
+                         for name in ("proofcart.py", "language.py", "semantic.py")))
 history = st.session_state.setdefault("history", [])
 prompt = None
 with st.sidebar:
@@ -350,7 +356,28 @@ for index, (question, r, state) in enumerate(history):
             unsafe_allow_html=True,
         )
     ids = r["cited_product_ids"]
-    if not ids:
+    if state.get("department") and ids:
+        department = state["department"]
+        st.subheader(r["answer_text"].splitlines()[0])
+        st.caption("Choose a product type to see prices. Each ID cites an example from the catalogue.")
+        columns = st.columns(2)
+        for n,(label,sku) in enumerate(sorted(cat.departments[department].items())):
+            with columns[n%2]:
+                st.button(label, key=f"department-{index}-{sku}",on_click=send,args=("Show "+label,),width="stretch")
+                st.caption(f"Example · {sku}")
+    elif state.get("overview") and ids:
+        st.subheader("Browse the store")
+        st.caption("Pick a category, then choose a product type to see matching items.")
+        for sku in ids:
+            example = cat.products[sku]
+            department = example["category"]
+            with st.expander(department):
+                st.caption(f"Example · {example['sub_category']} [{sku}]")
+                types = sorted({p["sub_category"] for p in cat.products.values() if p["category"] == department})
+                for label in types:
+                    st.button(label, key=f"browse-{index}-{sku}-{label}", on_click=send,
+                              args=("Show " + label,), width="stretch")
+    elif not ids:
         if state.get("suggestion"):
             with st.container(border=True):
                 st.subheader(r["answer_text"])
@@ -364,6 +391,9 @@ for index, (question, r, state) in enumerate(history):
                     width="stretch",
                 )
                 no.button("No", key=f"decline{index}", on_click=send, args=("No",), width="stretch")
+        elif state.get("outside_catalogue"):
+            st.info(r["answer_text"])
+            st.caption("Source · RT-03 catalogue brief, section 2")
         elif r["action"] == "refuse":
             st.warning(r["answer_text"])
         else:
@@ -447,4 +477,6 @@ for index, (question, r, state) in enumerate(history):
         if len(ids) > 1 and filters.get("sub_category"):
             for col, text in zip(st.columns(3), ["Cheapest", "In stock only", "Remove budget"]):
                 col.button(text, on_click=send, args=(text,), width="stretch")
-    st.caption(f"{r['action'].upper()}  ·  {r['latency_ms']:.1f} ms  ·  0 LLM tokens")
+    status = {"answer":"Answered", "clarify":"Waiting for your reply", "refuse":"No verified answer"}
+    label = "Outside our catalogue" if state.get("outside_catalogue") else status[r["action"]]
+    st.caption(f"{label} · Processed locally in {r['latency_ms']:.1f} ms")

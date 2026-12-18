@@ -25,6 +25,29 @@ class Catalog:
             for s in (DATA / "catalogue.jsonl").read_text("utf8").splitlines()
         ]
         self.products = {r["product_id"]: r for r in rows}
+        self.departments = defaultdict(dict)
+        for row in rows:
+            if row["stock_status"] != "out_of_stock":
+                self.departments[row["category"]].setdefault(row["sub_category"], row["product_id"])
+        self.department_names = {}
+        for name in self.departments:
+            parts = name.lower().split(" & ")
+            for term in [*parts, " ".join(parts), " and ".join(parts)]:
+                self.department_names[term] = name
+        for name, aliases in {
+            "Apparel": ["clothes", "clothing", "fashion", "garments", "kapde", "kapdey"],
+            "Electronics Accessories": ["electronics", "electronic", "electronic accessories", "gadgets"],
+            "Footwear": ["shoes", "footwear products", "joote"],
+            "Small Appliances": ["appliances", "home appliances", "kitchen appliances"],
+            "Sports & Fitness": ["sports equipment", "fitness gear", "gym equipment"],
+            "Stationery & Office": ["office supplies", "stationary", "school supplies"],
+            "Home & Kitchen": ["home decor", "kitchenware", "household"],
+            "Beauty & Personal Care": ["beauty care", "personal grooming"],
+            "Bags & Luggage": ["travel bags"],
+            "Toys & Games": ["toys for kids", "kids toys"],
+        }.items():
+            if name in self.departments:
+                self.department_names.update(dict.fromkeys(aliases, name))
         if len(self.products) != 5000:
             raise ValueError("Expected 5,000 distinct product IDs")
         sections = (DATA / "policy.md").read_text("utf8").split("### ")[1:]
@@ -172,6 +195,16 @@ def verified(cat, result):
     ):
         return False
     prices = result["stated_prices"]
+    overview = bool(ids and not prices)
+    if overview:
+        return (
+            result["action"] == "answer"
+            and result["stated_facts"] == [
+                {"product_id": sku, "field": field, "value": cat.products[sku][field]}
+                for sku in ids for field in ("category", "sub_category")
+            ]
+            and result["answer_text"] == overview_text(cat, ids)
+        )
     if [p["product_id"] for p in prices] != ids:
         return False
     for p in prices:
@@ -187,6 +220,26 @@ def verified(cat, result):
         and value(cat.products[f["product_id"]], f["field"]) == f["value"]
         for f in result["stated_facts"]
     )
+
+
+def department_for(cat, q):
+    """Only route whole department requests, leaving specific filters intact."""
+    q = re.sub(r"^(?:please |can you |do you |do you guys |what |which |kya |aap |do |any |show |list |browse |sell |offer |carry |have |me |all |your |the |some |dikhao )+", "", q)
+    q = re.sub(r"(?: do you (?:have|sell|carry|offer)| available| products| items| stuff| please| dikhao| hai| kya| here| in stock)+$", "", q)
+    return cat.department_names.get(q)
+
+
+def overview_text(cat, ids):
+    categories = {cat.products[sku]["category"] for sku in ids}
+    if len(categories) == 1:
+        name = next(iter(categories))
+        return "\n".join([f"Yes, we sell {name.lower()}. Here are some options."] +
+                         [f"{cat.products[sku]['sub_category']} [{sku}]" for sku in ids])
+    lines = ["Here’s what we sell, with one example from each category."]
+    for sku in ids:
+        row = cat.products[sku]
+        lines.append(f"{row['category']} · {row['sub_category']} [{sku}]")
+    return "\n".join(lines)
 
 
 def respond(cat, query, memory=None, qid="live"):
@@ -231,6 +284,43 @@ def respond(cat, query, memory=None, qid="live"):
                 answer_text="Hi! How may I help you today? I can find products, compare prices or explain store policies.",
             )
             return finish()
+    department = department_for(cat, q)
+    if department or re.fullmatch(
+        r"(?:please )?(?:(?:what|which)(?: products| items| categories| all)? (?:do you (?:sell|carry|have|offer)|are available)|"
+        r"(?:can you )?(?:show|list|browse)(?: me)?(?: all| the| your)? (?:categories|catalogue|catalog|products|items)|what can i buy(?: here)?)(?: please)?",
+        q,
+    ):
+        examples = cat.departments[department] if department else {
+            name: next(iter(types.values())) for name,types in cat.departments.items()
+        }
+        ids = [examples[name] for name in sorted(examples)[:10]]
+        result.update(
+            action="answer", answer_text=overview_text(cat, ids), cited_product_ids=ids,
+            stated_facts=[
+                {"product_id": sku, "field": field, "value": cat.products[sku][field]}
+                for sku in ids for field in ("category", "sub_category")
+            ],
+        )
+        return finish({"overview": True,"department":department})
+    # Explicit exclusions in the RT-03 catalogue brief, section 2. Match the
+    # complete request so accessories like laptop sleeves remain searchable.
+    for name, pattern in (
+        ("medicines", r"medicines?|medications?|meds|dawai(?:yan)?"),
+        ("phones", r"(?:mobile |smart ?|i)?phones?"),
+        ("laptops", r"laptops?"),
+        ("TVs", r"(?:smart )?(?:tvs?|televisions?)"),
+        ("groceries", r"groceries|grocery items"),
+        ("jewellery", r"jewell?ery"),
+        ("vehicles", r"vehicles?"),
+    ):
+        if re.fullmatch(
+            r"(?:(?:(?:do|can) you|does (?:the|your) store|do you guys) )?"
+            r"(?:(?:sell|carry|have|stock|offer|show|show me|i want|i need) )?"
+            rf"(?:(?:any|some|a|an) )?(?:{pattern})(?: available| here| in stock| please)?",
+            q,
+        ):
+            result["answer_text"] = f"No, we don’t sell {name}."
+            return finish({"outside_catalogue": True})
     if old.get("suggestion"):
         suggestion = old["suggestion"]
         old = old["previous"]
