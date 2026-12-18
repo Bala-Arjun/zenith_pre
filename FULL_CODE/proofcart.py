@@ -249,7 +249,7 @@ def respond(cat, query, memory=None, qid="live"):
     result = {
         "question_id": qid,
         "action": "refuse",
-        "answer_text": "I don't have a confirmed match for that request. Can you please rephrase your request?",
+        "answer_text": "Can you please rephrase your request, I don't have a confirmed match for that request",
         "cited_product_ids": [],
         "cited_policy_sections": [],
         "stated_prices": [],

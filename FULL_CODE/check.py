@@ -27,7 +27,7 @@ def regressions(cat):
     assert respond(cat, "tumare paas laptop hai kya")[0]["answer_text"] == "No, we don’t sell laptops."
     assert respond(cat, "tumare paas jeans hai kya")[0]["answer_text"].startswith("Yes, we have")
     for unclear in ("tumare paas xyzabc hai kya", "show jeans under 1"):
-        assert "Can you please rephrase your request?" in respond(cat, unclear)[0]["answer_text"]
+        assert respond(cat, unclear)[0]["answer_text"] == "Can you please rephrase your request, I don't have a confirmed match for that request"
     for query in ("tere paas laptop hai kya?", "kya aapke pas laptop hai?", "bhai tumhare paas laptops hain?"):
         reply, state = respond(cat, query)
         assert reply["answer_text"] == "No, we don’t sell laptops." and state.get("outside_catalogue")
