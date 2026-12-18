@@ -2,6 +2,7 @@
 
 import json
 import sys
+from base64 import b64encode
 from html import escape
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from proofcart import DATA, Catalog, respond
 from setup_data import ROOT
 
 st.set_page_config(page_title="ProofCart · Saffron Retail", page_icon="🛍️", layout="wide")
+assets = Path(__file__).with_name("assets")
+illustration = b64encode((assets / "shop.svg").read_bytes()).decode("ascii")
 st.markdown(
     """<style>
 
@@ -70,7 +73,7 @@ border-radius:50%;background:repeating-radial-gradient(circle,#c1ef8a60 0 1px,tr
 .proof-grid strong{font-size:15px;font-weight:600;color:#153c34}
 .proof-note{font-size:14px;line-height:1.55;color:#39564e;margin:8px 0}
 .proof-source{display:inline-block;color:#165243;background:#e1f0e6;padding:5px 10px;border-radius:8px;font-size:13px;font-weight:600}
-</style>""",
+""" + (assets / "store.css").read_text("utf8").replace("SHOP_IMAGE", illustration) + "</style>",
     unsafe_allow_html=True,
 )
 
@@ -93,7 +96,7 @@ cat = load_catalog(tuple(Path(__file__).with_name(name).stat().st_mtime_ns
 history = st.session_state.setdefault("history", [])
 prompt = None
 with st.sidebar:
-    st.title("ProofCart")
+    st.markdown('<div class="brand"><span>✓</span> ProofCart</div>', unsafe_allow_html=True)
     st.caption("WINNERS EXE  /  RT-03")
     view = st.radio(
         "Workspace",
@@ -255,6 +258,19 @@ def display(v):
     return str(v).replace("_", " ")
 
 
+def filter_label(key, value):
+    if key in ("min_price", "max_price"):
+        direction = "From" if key == "min_price" else "Up to"
+        return f"{direction} ₹{value:,}"
+    if key == "available" and value:
+        return "In stock"
+    if key == "min_rating":
+        return f"★ {value:g} and up"
+    if key == "sub_category":
+        return str(value)
+    return f"{key.replace('_', ' ').capitalize()} · {display(value)}"
+
+
 def product_details(product):
     """Render a single source record in the shopper's vocabulary."""
     sku = product["product_id"]
@@ -297,6 +313,16 @@ def product_details(product):
 
 def comparison(ids):
     products = [cat.products[k] for k in ids]
+    prices = [p["price_inr"] for p in products]
+    spread = max(prices) - min(prices)
+    sources = ", ".join(escape(k) for k in ids)
+    summary = (f"Price range <strong>₹{min(prices):,} – ₹{max(prices):,}</strong>"
+               f" · Difference <strong>₹{spread:,}</strong>" if spread
+               else f"Same price <strong>₹{prices[0]:,}</strong> each")
+    st.markdown(
+        f'<div class="comparison-summary">{summary}<br><small>{sources}</small></div>',
+        unsafe_allow_html=True,
+    )
     fields = sorted(set().union(*(r["attributes"] for r in products)))
     data = {}
     for r in products:
@@ -311,32 +337,39 @@ def comparison(ids):
     table = pd.DataFrame(data)
     if st.toggle("Only show differences", key="differences"):
         table = table[table.nunique(axis=1) > 1]
-    st.dataframe(table, width="stretch", height="content")
+    st.dataframe(table, width="stretch", height="content", row_height=46)
     st.caption("Each column cites its catalogue ID. Unlisted details are unknown.")
 
 
-hero(
-    "SAFFRON RETAIL   /   PROOFCART",
-    "Shop with the facts in view.",
-    "Search in English or Hinglish. Compare prices, check availability and open the record behind every result.",
-)
 if not history:
+    st.markdown(
+        '<div class="hero shopping"><b>SAFFRON RETAIL &nbsp; / &nbsp; SHOPPING ASSISTANT</b>'
+        '<h1>What are you looking for?</h1>'
+        '<p>Ask in English or Hinglish. Compare prices and check the source behind every answer.</p></div>',
+        unsafe_allow_html=True,
+    )
     st.markdown("#### Try a search")
-    for col, (tag, example) in zip(
+    for col, (tag, icon, example) in zip(
         st.columns(3),
         [
-            ("BUDGET", "Men’s cotton kurta under ₹1,500"),
-            ("COMPARE", "Blue running shoe kitne ka hai?"),
-            ("DELIVERY", "Free delivery kitne ke order pe milti hai?"),
+            ("ON A BUDGET", "sell", "Men’s cotton kurta under ₹1,500"),
+            ("COMPARE PRICES", "balance", "Blue running shoe kitne ka hai?"),
+            ("DELIVERY", "local_shipping", "Free delivery kitne ke order pe milti hai?"),
         ],
     ):
-        with col.container(border=True):
-            st.markdown(f'<div class="eyebrow">{tag}</div>', unsafe_allow_html=True)
-            if st.button(example, width="stretch"):
+        with col.container(border=True, key=f"idea-{icon}"):
+            st.markdown(f":material/{icon}: &nbsp; **{tag}**")
+            if st.button(example, width="stretch", icon=":material/arrow_outward:", icon_position="right"):
                 prompt = example
-    st.caption("Or try a range like “running shoes between ₹1,000 and ₹2,500”.")
+    st.markdown("#### Explore the catalogue")
+    with st.container(horizontal=True, key="browseShortcuts"):
+        for label in ("Jeans", "Running shoes", "Backpacks", "Wireless earbuds", "All departments"):
+            if st.button(label, key="browseHome-" + label):
+                prompt = "What do you sell?" if label == "All departments" else "Show " + label
+else:
+    st.markdown('<div class="conversation">ProofCart <span>Shopping assistant</span></div>', unsafe_allow_html=True)
 question = (
-    st.chat_input("Find products, refine a search or ask about store policies…", max_chars=350)
+    st.chat_input("Find products or ask about policies…", max_chars=350)
     or prompt
     or st.session_state.pop("next_question", None)
 )
@@ -359,7 +392,7 @@ for index, (question, r, state) in enumerate(history):
     if filters and r["cited_product_ids"]:
         st.markdown(
             "".join(
-                f'<span class="chip">{escape(k.replace("_", " "))} · {escape(display(v))}</span>'
+                f'<span class="chip">{escape(filter_label(k, v))}</span>'
                 for k, v in filters.items()
             ),
             unsafe_allow_html=True,
@@ -424,14 +457,10 @@ for index, (question, r, state) in enumerate(history):
                 with st.container(border=True):
                     st.markdown("### " + heading)
                     st.caption("Choose an option below or reply with its number.")
-                    for offset, col in enumerate(st.columns(len(ids))):
-                        col.button(
-                            str(offset + 1),
-                            key=f"quick{index}-{offset}",
-                            on_click=send,
-                            args=(str(offset + 1),),
-                            width="stretch",
-                        )
+                    with st.container(horizontal=True, gap="small"):
+                        for offset in range(len(ids)):
+                            st.button(str(offset + 1), key=f"quick{index}-{offset}",
+                                      on_click=send, args=(str(offset + 1),))
             else:
                 st.write(heading)
         if len(ids) > 1:
@@ -462,7 +491,7 @@ for index, (question, r, state) in enumerate(history):
                     f'<div class="eyebrow">OPTION {n + 1:02} &nbsp; / &nbsp; {sku}</div>',
                     unsafe_allow_html=True,
                 )
-                st.markdown("**" + product["title"] + "**")
+                st.markdown(f'<div class="product-name">{escape(product["title"])}</div>', unsafe_allow_html=True)
                 st.markdown(
                     f'<div class="money">₹{product["price_inr"]:,} &nbsp; <span class="stock {stock}">{display(stock)}</span></div>',
                     unsafe_allow_html=True,
