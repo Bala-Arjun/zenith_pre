@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 320" width="1120" height="320" role="img" aria-labelledby="title">
+<title id="title">ProofCart · Every answer starts with evidence</title>
+<defs>
+ <clipPath id="panel"><rect width="1120" height="320" rx="26"/></clipPath>
+ <linearGradient id="bg"><stop stop-color="#0a322e"/><stop offset="1" stop-color="#155644"/></linearGradient>
+</defs>
+<g clip-path="url(#panel)" font-family="Segoe UI,Arial,sans-serif">
+ <rect width="1120" height="320" fill="url(#bg)"/>
+ <g fill="none" stroke="#bcef97" stroke-opacity=".24">
+  <circle cx="910" cy="152" r="119"/>
+  <circle cx="910" cy="152" r="135"/>
+  <circle cx="910" cy="152" r="151"/>
+  <circle cx="910" cy="152" r="167"/>
+  <circle cx="910" cy="152" r="183"/>
+  <circle cx="910" cy="152" r="199"/>
+  <circle cx="910" cy="152" r="215"/>
+  <circle cx="910" cy="152" r="231"/>
+  <circle cx="910" cy="152" r="247"/>
+  <circle cx="910" cy="152" r="263"/>
+  <circle cx="910" cy="152" r="279"/>
+  <circle cx="910" cy="152" r="295"/>
+ </g>
+ <text x="52" y="56" font-size="17" font-weight="700" letter-spacing="3" fill="#ccf59e">OFFLINE SHOPPING ASSISTANT</text>
+ <text x="47" y="150" font-size="92" font-weight="750" letter-spacing="-4" fill="white">Proof<tspan fill="#ccf59e">Cart</tspan></text>
+ <text x="52" y="201" font-size="30" fill="#eff9f2">Every answer starts with evidence.</text>
+ <g fill="#eefaf3" font-size="19" font-weight="600" text-anchor="middle">
+  <rect x="52" y="238" width="110" height="42" rx="21" fill="#25574c" stroke="#568374"/><text x="107" y="266">Python</text>
+  <rect x="172" y="238" width="110" height="42" rx="21" fill="#25574c" stroke="#568374"/><text x="227" y="266">Streamlit</text>
+  <rect x="292" y="238" width="110" height="42" rx="21" fill="#25574c" stroke="#568374"/><text x="347" y="266">SQLite</text>
+  <rect x="412" y="238" width="110" height="42" rx="21" fill="#25574c" stroke="#568374"/><text x="467" y="266">MiniLM</text>
+  <rect x="532" y="238" width="110" height="42" rx="21" fill="#25574c" stroke="#568374"/><text x="587" y="266">ONNX</text>
+ </g>
+ <g transform="rotate(-9 905 160)">
+  <path d="M789 93H984L1000 260H770Z" fill="#ccf59e"/>
+  <path d="M960 93H984L1000 260H955Z" fill="#88bd6b"/>
+  <path d="M823 110V86a44 44 0 0 1 88 0V110" stroke="#f6ffe4" stroke-width="13" fill="none" stroke-linecap="round"/>
+  <circle cx="862" cy="178" r="46" fill="#103e36"/>
+  <path d="m839 178 16 16 31-35" fill="none" stroke="#ccf59e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>
+ <g transform="rotate(12 984 189)">
+  <path d="M933 110h110v163l-11-8-11 8-11-8-11 8-11-8-11 8-11-8-11 8-11-8-11 8Z" fill="#fff9e9"/>
+  <path d="M948 135h49M948 163h78M948 179h58M948 195h78" stroke="#64877a" stroke-width="6"/>
+  <path d="M948 148h80M948 214h80" stroke="#64877a" stroke-dasharray="4 4"/>
+  <path d="M980 235h46" stroke="#124a3c" stroke-width="9"/>
+ </g>
+ <path fill="#ffd384" d="m1020 30 6 19 19 6-19 6-6 19-6-19-19-6 19-6ZM744 68l4 13 13 4-13 4-4 13-4-13-13-4 13-4Z"/>
+</g>
+</svg>

@@ -1,96 +1,40 @@
-# ProofCart · Offline shopping assistant
+# ProofCart
 
-**ZENITH ’26 · Retail RT-03 · Winners EXE · MLR Institute of Technology**
+![ProofCart · Offline shopping assistant built with Python, Streamlit, SQLite, MiniLM and ONNX](FULL_CODE/assets/banner.svg)
 
-ProofCart helps shoppers search Saffron Retail’s synthetic catalogue in English and Hinglish. Ask “Jeans ka material aur rating batao” and it shows variants with different answers. Reply “dusra wala” to get both details for the second product. Open the product card to check the source record.
+**ProofCart helps shoppers find products and verify the answers in English and Hinglish.** It searches 5,000 products across 91 product types and 30 policy sections. After a one-time setup, it runs locally on CPU without an API key or GPU.
 
-The assistant searches **5,000 products across 91 product types** and **30 policy sections** from the 1 October 2026 snapshot. It runs on CPU after a one-time online setup. No API key, hosted inference service or GPU is required.
+[Quick start](#quick-start) · [Features](#features) · [Architecture](#architecture) · [Benchmarks](#benchmarks) · [Predictions](submission/R3_predictions.jsonl)
 
-[Run the demo](#run-the-demo) · [RT-03 checklist](#rt-03-checklist) · [Review predictions](submission/R3_predictions.jsonl) · [Reproduce results](#reproduce-the-results)
+## What happens when the store has no bootcut jeans?
 
-![ProofCart shopping assistant with product browsing, policy shortcuts and English and Hinglish example queries](FULL_CODE/assets/assistant.png)
+A search for `bootcut jeans` could return a real pair of straight-fit jeans at the right price and still get the answer wrong. The Saffron Retail snapshot has 17 straight-fit pairs, 18 skinny-fit pairs and **no bootcut jeans**.
 
-### How is ProofCart different from traditional AI?
-
-The key design choice is **which decisions the model can make**. A keyword search may miss “something to boil water” because the shopper never typed “kettle”. ProofCart can recognize the purpose using bilingual clues or local MiniLM embeddings. It asks whether to search for electric kettles before showing products.
-
-A general-purpose chatbot can generate a plausible price from its training. In ProofCart, MiniLM can suggest a product type or rank eligible items. It cannot set a price, change stock, override a budget or write a return policy. Python builds the reply from retrieved records and fixed response templates. The system uses an embedding model and does not require an instruction-generating model.
-
-### Where could it be used?
-
-| Setting | Example use | What it would need |
-|---|---|---|
-| Online store | Help shoppers narrow a catalogue by fit, material and budget | A maintained product feed and the store’s current policies |
-| In-store kiosk | Compare variants when connectivity is unreliable | A local snapshot with a visible refresh date |
-| Customer support | Find the return or warranty section behind an answer | Approved policy documents with stable section IDs |
-| Sales counter | Help staff interpret short English and Hinglish requests | Local product vocabulary and tests for that retailer’s catalogue |
-
-These are potential deployments. The prototype works with the supplied Saffron Retail snapshot. It cannot promise live availability, look up a customer’s order, take payment or authorize a refund.
-
-### How does ProofCart guard against hallucinations?
-
-| Risk | Safeguard | How to check |
-|---|---|---|
-| A real but irrelevant substitute | Apply product constraints before ranking. Decline a missing fit. | Compare [bootcut and skinny jeans](#does-proofcart-respect-the-requested-fit). |
-| A guessed variant | Compare the requested facts across matches. Ask a short question when they differ. | Ask “Blue running shoe kitne ka hai?” and pick a cited option. |
-| An invented price | Read the selling price from `price_inr`. Check the structured price and the displayed SKU–price pair against the record. | Open **Product details** and compare the price with the cited record. |
-| An unsupported property | Treat missing information as unknown. | Ask for waterproof running shoes. Water resistance alone cannot establish waterproofing. |
-| A fabricated store rule | Retrieve the relevant policy text and cite its subsection. Decline unsupported questions. | Compare “Free delivery kitne ke order pe milti hai?” with “EMI available?” |
-
-Before a reply reaches the UI or prediction file, [`verified()`](FULL_CODE/proofcart.py) checks that cited IDs and sections exist and that structured product facts agree with the cited records. A failed check replaces the response with a refusal. **The verifier checks record consistency.** It cannot prove that every sentence is supported or that the shopper’s intent was interpreted correctly. The [development results](#results-and-scope) show zero fabricated prices on 40 labeled questions. Unseen queries can still expose errors.
-
-## RT-03 checklist
-
-The [official challenge](https://www.zenith2k26.tech/problem-statements/?id=RT-03) asks for grounded product discovery over a fixed catalogue. The [detailed R3 brief](https://www.zenith2k26.tech/problem-statements/R3.md) defines the output format, scoring and submission rules.
-
-| Requirement | Where reviewers can verify it |
-|---|---|
-| Working chat for short, code-mixed questions | Launch [the Streamlit app](FULL_CODE/app.py) and try the [walkthrough](#two-minute-walkthrough). |
-| Product and policy evidence | Inspect product IDs on cards, policy section numbers in replies and the citation fields in [the JSONL](submission/R3_predictions.jsonl). |
-| Explicit answer, clarification and refusal | Compare `skinny jeans`, `blue running shoe kitne ka hai` and `bootcut jeans`. Check the action recorded under **Evaluation**. |
-| Grounding, helpfulness and refusal accuracy | Run [check.py](FULL_CODE/check.py) for the organizer’s evaluator. Each fabricated price costs three points, while a perfect question earns one. |
-| Per-query latency and token cost | Select **Evaluation → Query report**. Inspect `latency_ms`, `tokens_in` and `tokens_out` for test, practice or live queries. |
-| Multi-turn budget constraint (stretch) | Ask for men’s cotton kurtas, then set a budget and ask for the cheapest option. Check that each constraint survives. |
-| Offline operation and submission | Run the [offline check](FULL_CODE/offline_check.py) on the prepared machine to validate [all 150 predictions](submission/R3_predictions.jsonl). |
-
-## Run the demo
-
-### Windows quick start
-
-1. Extract the entire project. Install 64-bit Python 3.11 or newer with pip and make sure `python` works in PowerShell.
-2. With internet access, double-click [Start ProofCart.bat](FULL_CODE/Start%20ProofCart.bat). It creates `.venv`, installs dependencies, downloads the data and model, then starts Streamlit on localhost.
-3. Open the local URL printed in the terminal if the browser does not open automatically. Keep the terminal open while using the app. Stop it with **Ctrl+C**.
-4. To verify offline operation, disconnect from Wi-Fi and run [Check Offline.bat](FULL_CODE/Check%20Offline.bat). Look for **PASS**. Start the app again using the same launcher.
-
-### Manual setup
-
-Run from the repository root in PowerShell. The tested environment used Windows x64, Python 3.14.7, Streamlit 1.68.0, ONNX Runtime 1.32.0 and tokenizers 0.23.3.
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r FULL_CODE/requirements.txt
-.\.venv\Scripts\python.exe FULL_CODE/setup_data.py
-.\.venv\Scripts\python.exe -m streamlit run FULL_CODE/app.py --server.address localhost
-```
-
-On Linux or macOS, create the environment with `python3 -m venv .venv` and replace `.\.venv\Scripts\python.exe` with `.venv/bin/python` in subsequent commands. Windows is the tested platform.
-
-## Two-minute walkthrough
-
-### Does ProofCart respect the requested fit?
+ProofCart tells the shopper that bootcut jeans are missing from the catalogue. When the shopper asks for `skinny jeans`, it shows matching pairs with their selling prices, stock status and product IDs.
 
 ![ProofCart declines bootcut jeans, then returns two skinny-fit options with product IDs, prices and stock status](FULL_CODE/assets/fits.png)
 
-Start a new conversation and try these two searches in order.
+## What makes ProofCart different?
 
-| Shopper | ProofCart |
+**The model helps find products. The catalogue supplies the facts.** A shopper can ask for “something to boil water under 2k” without knowing the term *electric kettle*. ProofCart suggests the category and asks for confirmation. Once the shopper agrees, it searches for kettles priced below ₹2,000.
+
+The local MiniLM encoder can rank matches or suggest a category. It cannot set prices, override a budget or write store policy. Python builds the response from retrieved records, then checks the cited facts before displaying it.
+
+![ProofCart shopping assistant with product browsing, policy shortcuts and English and Hinglish example queries](FULL_CODE/assets/assistant.png)
+
+## Features
+
+| What the shopper needs | How ProofCart handles it |
 |---|---|
-| `bootcut jeans` | “We don’t have bootcut jeans listed in our catalogue.” No product cards appear. |
-| `skinny jeans` | Shows only skinny-fit jeans. Open **Product details** on any result to verify the fit and product ID. |
+| Search in everyday language | Understands common English and Romanized Hindi phrases, spelling variants and price shorthand. |
+| Refine a search | Carries budget, material and colour across turns. A new conversation clears the context. |
+| Resolve ambiguity | Asks which variant the shopper means when matching products differ on a requested detail. |
+| Compare options | Shows up to three items side by side. **Only show differences** hides shared values. |
+| Check the evidence | Opens a catalogue record by product ID or shows the relevant policy subsection. |
+| Know when information is missing | Declines unsupported claims, including waterproofing when the record only establishes water resistance. |
 
-The catalogue contains **18 skinny-fit jeans and no bootcut jeans**. It also contains 17 straight-fit pairs. Returning one of those for a bootcut request would give the shopper a real product with the wrong fit. ProofCart declines the request instead. This distinction matters because a valid product ID alone does not make a recommendation relevant.
-
-### More conversations to try
+<details>
+<summary><strong>Try six conversations</strong></summary>
 
 Start a **New conversation** for each row. Send each quoted message as a separate turn.
 
@@ -103,45 +47,28 @@ Start a **New conversation** for each row. Send each quoted message as a separat
 | Policy evidence | “Free delivery kitne ke order pe milti hai?” | The delivery rule and section §2.1 |
 | Missing information | “Waterproof running shoes under ₹2,000?” | A refusal because water resistance alone cannot establish waterproofing |
 
-Use **Compare side by side** to inspect two or three products. **Only show differences** hides shared values. Open **Evaluation** for per-query timing, actions and token counts. **How it works** explains the search flow.
+</details>
 
-## Reproduce the results
+## Technology stack
 
-After setup, choose the command for the review you want to perform. Run these from the repository root.
+| Technology | Why we use it |
+|---|---|
+| Python and Streamlit | The chat UI and the batch runner share one response engine. Streamlit keeps conversation state per session. |
+| RapidFuzz | Checks possible spelling corrections against catalogue vocabulary. |
+| SQLite | Applies structured constraints locally without a separate database service. |
+| MiniLM and ONNX Runtime | Encodes queries and product titles on CPU for semantic matching. |
+| NumPy and pandas | Compute similarity scores, build comparisons and summarize evaluation results. |
 
-| Task | PowerShell command | Effect on tracked predictions |
-|---|---|---|
-| Verify the submitted file and offline demo | `.\.venv\Scripts\python.exe -X utf8 FULL_CODE/offline_check.py` | Preserves the file |
-| Run regression tests, regenerate predictions and score development questions | `.\.venv\Scripts\python.exe -X utf8 FULL_CODE/check.py` | Rewrites the file |
-| Generate predictions only | `.\.venv\Scripts\python.exe -X utf8 FULL_CODE/predict.py` | Rewrites the file |
-
-The offline check blocks external Python socket connections and DNS lookups while allowing localhost. It exercises the model, fallback search, conversation flow and Streamlit UI. This is a Python-level check. It does not isolate native libraries at the operating-system level.
-
-### Results and scope
-
-![Evaluation dashboard showing practice scores above the latency and action breakdown for 150 test queries](FULL_CODE/assets/evaluation.png)
-
-*The top panel scores 40 labeled practice questions. The lower panel shows how ProofCart handled 150 test queries. The bars count actions taken, not correct answers.*
-
-| Evidence | Result | Interpretation |
-|---|---:|---|
-| Organizer’s development evaluator | 1.000 / 1.000 | 40 labeled questions, all actions correct |
-| Development action classes | 22 answers · 8 clarifications · 10 refusals | Precision, recall and F1 were 1.000 for each class |
-| Development grounding | 100% | Zero hallucinated prices reported by the evaluator |
-| First relevant result | 26/26 | First cited product was relevant on eligible development questions |
-| Product citation precision | 64/64 | Every cited product on those 26 questions was relevant |
-| Unnamed-product regression checks | 546/546 per mode | Passed with MiniLM enabled and disabled |
-| Submitted predictions | 150/150 validated | Schema, question IDs and source consistency checked |
-
-**The hidden test score is unknown.** Development questions informed implementation. The last four rows are local checks. Retrieval metrics use development answers and clarifications with labeled product IDs. Policy-only questions and refusals stay in the official evaluation. Each unnamed-product test uses one of three question forms around one English or Hinglish use case per type. These curated checks do not measure accuracy on unseen phrasing.
-
-The [submitted JSONL](submission/R3_predictions.jsonl) records one result per test question. Across its 150 rows, the dashboard reports **7.7 ms median** and **31.1 ms at the 95th percentile** using linear interpolation. Timings include parsing, retrieval, optional embedding, formatting and verification. They exclude startup, data loading and browser rendering. Hardware and cache state affect repeat runs. Generative LLM input and output counts are zero because MiniLM encodes text locally. Its CPU work is included in latency.
-
-After `check.py`, inspect `reports/dev_score.json` for the organizer’s score, `reports/score_details.jsonl` for individual outcomes and `reports/retrieval.json` for retrieval counts. The UI can export per-query reports. Development labels are used for evaluation after predictions are generated.
-
-## How a question becomes an answer
+## Architecture
 
 ![A cotton kurta search retains its budget through language processing, retrieval and verification before ProofCart answers, clarifies or refuses](FULL_CODE/assets/architecture.svg)
+
+The chat interface and batch runner call the same response engine. Follow the middle path for a named product, the left path for a policy question or the right path when the shopper describes a need.
+
+[![Detailed offline architecture showing chat and batch inputs, three retrieval paths, the decision and verification steps, and chat or JSONL output](FULL_CODE/assets/architecture-detail.svg)](FULL_CODE/assets/architecture-detail.svg)
+
+<details>
+<summary><strong>Follow a request through the source code</strong></summary>
 
 1. **Interpret the request.** [language.py](FULL_CODE/language.py) normalizes English and Romanized Hindi, handles spelling variants with RapidFuzz and extracts product attributes, prices and policy intent. [app.py](FULL_CODE/app.py) keeps filters and pending choices in the current Streamlit session.
 2. **Resolve an unnamed need.** [purposes.py](FULL_CODE/purposes.py) matches bilingual clues. A unique match triggers a confirmation question. Multiple matches prompt a product-type question. With no rule match, MiniLM can suggest a category at cosine similarity ≥ 0.50 with a lead ≥ 0.06 over the runner-up. These thresholds are heuristics.
@@ -150,15 +77,44 @@ After `check.py`, inspect `reports/dev_score.json` for the organizer’s score, 
 5. **Answer, clarify or refuse.** Product claims cite product IDs, selling prices come from `price_inr` and policy answers cite subsections. If matching variants differ on a requested fact, ProofCart asks which one the shopper means. If evidence is missing, it declines unsupported claims. A missing attribute is distinct from a recorded false value.
 6. **Generate the submission.** [predict.py](FULL_CODE/predict.py) calls the same response engine as the UI and keeps separate state per conversation ID. [check.py](FULL_CODE/check.py) validates predictions and runs the organizer’s unmodified evaluator.
 
-### Detailed architecture
+</details>
 
-The chat interface and batch runner call the same response engine. Follow the middle path for a named product, the left path for a policy question or the right path when the shopper describes a need.
+<details>
+<summary><strong>How the evidence checks work</strong></summary>
 
-[![Detailed offline architecture showing chat and batch inputs, three retrieval paths, the decision and verification steps, and chat or JSONL output](FULL_CODE/assets/architecture-detail.svg)](FULL_CODE/assets/architecture-detail.svg)
+[`verified()`](FULL_CODE/proofcart.py) checks that product IDs and policy sections exist. It compares each structured fact with its cited product and checks the displayed SKU and selling price against `price_inr`. A failed check replaces the response with a refusal.
 
-The [evaluation script](FULL_CODE/check.py) runs separately after prediction. The response engine never reads development answer labels.
+A missing attribute is different from a recorded false value. For example, a product with no recorded water-resistance information cannot support a “yes” or “no” answer. The checks establish record consistency, but a shopper’s intent can still be misunderstood.
 
-## Data, model and troubleshooting
+</details>
+
+## Quick start
+
+### Windows
+
+1. Extract the entire project. Install 64-bit Python 3.11 or newer with pip and make sure `python` works in PowerShell.
+2. With internet access, double-click [Start ProofCart.bat](FULL_CODE/Start%20ProofCart.bat). It creates `.venv`, installs dependencies, downloads the data and model, then starts Streamlit on localhost.
+3. Open the local URL printed in the terminal if the browser does not open automatically. Keep the terminal open while using the app. Stop it with **Ctrl+C**.
+4. To verify offline operation, disconnect from Wi-Fi and run [Check Offline.bat](FULL_CODE/Check%20Offline.bat). Look for **PASS**. Start the app again using the same launcher.
+
+<details>
+<summary><strong>Manual installation on Windows, Linux or macOS</strong></summary>
+
+Run from the repository root in PowerShell. The tested environment used Windows x64, Python 3.14.7, Streamlit 1.68.0, ONNX Runtime 1.32.0 and tokenizers 0.23.3.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r FULL_CODE/requirements.txt
+.\.venv\Scripts\python.exe FULL_CODE/setup_data.py
+.\.venv\Scripts\python.exe -m streamlit run FULL_CODE/app.py --server.address localhost
+```
+
+On Linux or macOS, create the environment with `python3 -m venv .venv` and replace `.\.venv\Scripts\python.exe` with `.venv/bin/python` in subsequent commands. Windows is the tested platform.
+
+</details>
+
+<details>
+<summary><strong>Data, model downloads and troubleshooting</strong></summary>
 
 [RT-03 problem statement](https://www.zenith2k26.tech/problem-statements/?id=RT-03) · [Official resource pack](https://www.zenith2k26.tech/packs/R3_Grounded_Shopping_Assistant.zip) · [MiniLM model](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
 
@@ -175,6 +131,92 @@ The [evaluation script](FULL_CODE/check.py) runs separately after prediction. Th
 - **Checksum mismatch** — Verify the organizer archive or model revision before retrying. The setup script stops if the downloaded bytes differ.
 - **Rules-only run** — On a fresh install, add `--rules-only` to the setup command to skip model downloads, then run Streamlit manually. For batch generation, pass `--rules-only` to `predict.py`. The full offline check requires cached model files.
 
-## Credits
+</details>
+
+## Benchmarks
+
+![Evaluation dashboard showing practice scores above the latency and action breakdown for 150 test queries](FULL_CODE/assets/evaluation.png)
+
+*The top panel scores 40 labeled practice questions. The lower panel shows how ProofCart handled 150 test queries. The bars count actions taken, not correct answers.*
+
+| Evidence | Result | Interpretation |
+|---|---:|---|
+| Organizer’s development evaluator | 1.000 / 1.000 | 40 labeled questions, all actions correct |
+| Development action classes | 22 answers · 8 clarifications · 10 refusals | Precision, recall and F1 were 1.000 for each class |
+| Development grounding | 100% | Zero hallucinated prices reported by the evaluator |
+| First-result accuracy | 26/26 | First cited product was relevant on eligible development questions |
+| Product citation precision | 64/64 | Every cited product on those 26 questions was relevant |
+| Unnamed-product regression checks | 546/546 per mode | Passed with MiniLM enabled and disabled |
+| Submitted predictions | 150/150 validated | Schema, question IDs and source consistency checked |
+
+**The hidden test score is unknown.** The 40 labeled development questions informed implementation. The organizer’s evaluator scores action choice, grounding and helpfulness. Each fabricated price costs three points on a question worth at most one.
+
+<details>
+<summary><strong>How to interpret the retrieval, regression and latency results</strong></summary>
+
+The retrieval checks cover development questions that require an answer or clarification and have labeled product IDs. First-result accuracy counts a missing result as a miss. Citation precision divides relevant product citations by all product citations on those questions. Policy-only questions and refusals remain in the official score.
+
+The [unnamed-product checks](FULL_CODE/purpose_checks.py) cover 91 product types × 2 languages × 3 question forms. Each test checks the suggestion, confirms it and verifies the returned products. These curated tests measure regression coverage, not accuracy on unseen phrasing.
+
+The [submitted JSONL](submission/R3_predictions.jsonl) records one result per test question. Across its 150 rows, the dashboard reports **7.7 ms median** and **31.1 ms at the 95th percentile** using linear interpolation. Timings include parsing, retrieval, optional embedding, formatting and verification. They exclude startup, data loading and browser rendering. Hardware and cache state affect repeat runs. Generative LLM input and output counts are zero because MiniLM encodes text locally. Its CPU work is included in latency.
+
+</details>
+
+### Reproduce the results
+
+After setup, choose the command for the review you want to perform. Run these from the repository root.
+
+| Task | PowerShell command | Effect on tracked predictions |
+|---|---|---|
+| Verify the submitted file and offline demo | `.\.venv\Scripts\python.exe -X utf8 FULL_CODE/offline_check.py` | Preserves the file |
+| Run regression tests, regenerate predictions and score development questions | `.\.venv\Scripts\python.exe -X utf8 FULL_CODE/check.py` | Rewrites the file |
+| Generate predictions only | `.\.venv\Scripts\python.exe -X utf8 FULL_CODE/predict.py` | Rewrites the file |
+
+<details>
+<summary><strong>Offline checks and report files</strong></summary>
+
+The offline check blocks external Python socket connections and DNS lookups while allowing localhost. It exercises the model, fallback search, conversation flow and Streamlit UI. This is a Python-level check. It does not isolate native libraries at the operating-system level.
+
+After `check.py`, inspect `reports/dev_score.json` for the organizer’s score, `reports/score_details.jsonl` for individual outcomes and `reports/retrieval.json` for retrieval counts. The UI can export per-query reports. Development labels are used for evaluation after predictions are generated.
+
+The [evaluation script](FULL_CODE/check.py) runs separately after prediction. The response engine never reads development answer labels.
+
+</details>
+
+## Where ProofCart could be used
+
+| Setting | Example use | What it would need |
+|---|---|---|
+| Online store | Help shoppers narrow a catalogue by fit, material and budget | A maintained product feed and the store’s current policies |
+| In-store kiosk | Compare variants when connectivity is unreliable | A local snapshot with a visible refresh date |
+| Customer support | Find the return or warranty section behind an answer | Approved policy documents with stable section IDs |
+| Sales counter | Help staff interpret short English and Hinglish requests | Local product vocabulary and tests for that retailer’s catalogue |
+
+These are potential deployments. The prototype works with the supplied Saffron Retail snapshot. It cannot promise live availability, look up a customer’s order, take payment or authorize a refund.
+
+## Team and credits
+
+**ZENITH ’26 · Retail RT-03 · Winners EXE · MLR Institute of Technology**
+
+Built for [RT-03 · The Conversational Shopping Assistant That Doesn't Lie](https://www.zenith2k26.tech/problem-statements/?id=RT-03). The demo uses Saffron Retail’s synthetic catalogue and policy snapshot dated 1 October 2026.
+
+<details>
+<summary><strong>RT-03 requirements and verification checklist</strong></summary>
+
+The [official challenge](https://www.zenith2k26.tech/problem-statements/?id=RT-03) asks for grounded product discovery over a fixed catalogue. The [detailed R3 brief](https://www.zenith2k26.tech/problem-statements/R3.md) defines the output format, scoring and submission rules.
+
+| Requirement | Where reviewers can verify it |
+|---|---|
+| Working chat for short, code-mixed questions | Launch [the Streamlit app](FULL_CODE/app.py) and try the [sample conversations](#features). |
+| Product and policy evidence | Inspect product IDs on cards, policy section numbers in replies and the citation fields in [the JSONL](submission/R3_predictions.jsonl). |
+| Explicit answer, clarification and refusal | Compare `skinny jeans`, `blue running shoe kitne ka hai` and `bootcut jeans`. Check the action recorded under **Evaluation**. |
+| Grounding, helpfulness and refusal accuracy | Run [check.py](FULL_CODE/check.py) for the organizer’s evaluator. Each fabricated price costs three points, while a perfect question earns one. |
+| Per-query latency and token cost | Select **Evaluation → Query report**. Inspect `latency_ms`, `tokens_in` and `tokens_out` for test, practice or live queries. |
+| Multi-turn budget constraint (stretch) | Ask for men’s cotton kurtas, then set a budget and ask for the cheapest option. Check that each constraint survives. |
+| Offline operation and submission | Run the [offline check](FULL_CODE/offline_check.py) on the prepared machine to validate [all 150 predictions](submission/R3_predictions.jsonl). |
+
+</details>
 
 The organizers supplied the synthetic catalogue, policies, questions and evaluator. The team proposal used ChatGPT. OpenAI Codex assisted with implementation, tests and documentation.
+
+[Back to top](#proofcart)
