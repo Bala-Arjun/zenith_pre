@@ -8,6 +8,8 @@ The assistant searches **5,000 products across 91 product types** and **30 polic
 
 [Run the demo](#run-the-demo) · [RT-03 checklist](#rt-03-checklist) · [Review predictions](submission/R3_predictions.jsonl) · [Reproduce results](#reproduce-the-results)
 
+![ProofCart shopping assistant with product browsing, policy shortcuts and English and Hinglish example queries](FULL_CODE/assets/assistant.png)
+
 ### How is ProofCart different from traditional AI?
 
 The key design choice is **which decisions the model can make**. A keyword search may miss “something to boil water” because the shopper never typed “kettle”. ProofCart can recognize the purpose using bilingual clues or local MiniLM embeddings. It asks whether to search for electric kettles before showing products.
@@ -77,6 +79,8 @@ On Linux or macOS, create the environment with `python3 -m venv .venv` and repla
 
 ### Does ProofCart respect the requested fit?
 
+![ProofCart declines bootcut jeans, then returns two skinny-fit options with product IDs, prices and stock status](FULL_CODE/assets/fits.png)
+
 Start a new conversation and try these two searches in order.
 
 | Shopper | ProofCart |
@@ -115,6 +119,10 @@ The offline check blocks external Python socket connections and DNS lookups whil
 
 ### Results and scope
 
+![Evaluation dashboard showing practice scores above the latency and action breakdown for 150 test queries](FULL_CODE/assets/evaluation.png)
+
+*The top panel scores 40 labeled practice questions. The lower panel shows how ProofCart handled 150 test queries. The bars count actions taken, not correct answers.*
+
 | Evidence | Result | Interpretation |
 |---|---:|---|
 | Organizer’s development evaluator | 1.000 / 1.000 | 40 labeled questions, all actions correct |
@@ -127,11 +135,13 @@ The offline check blocks external Python socket connections and DNS lookups whil
 
 **The hidden test score is unknown.** Development questions informed implementation. The last four rows are local checks. Retrieval metrics use development answers and clarifications with labeled product IDs. Policy-only questions and refusals stay in the official evaluation. Each unnamed-product test uses one of three question forms around one English or Hinglish use case per type. These curated checks do not measure accuracy on unseen phrasing.
 
-The [submitted JSONL](submission/R3_predictions.jsonl) records one result per test question. Across its 150 rows, mean latency was **11.54 ms** and nearest-rank p95 was **33.83 ms**. Timings include parsing, retrieval, optional embedding, formatting and verification. They exclude startup, data loading and browser rendering. Hardware and cache state affect repeat runs. Generative LLM input and output counts are zero because MiniLM encodes text locally. Its CPU work is included in latency.
+The [submitted JSONL](submission/R3_predictions.jsonl) records one result per test question. Across its 150 rows, the dashboard reports **7.7 ms median** and **31.1 ms at the 95th percentile** using linear interpolation. Timings include parsing, retrieval, optional embedding, formatting and verification. They exclude startup, data loading and browser rendering. Hardware and cache state affect repeat runs. Generative LLM input and output counts are zero because MiniLM encodes text locally. Its CPU work is included in latency.
 
 After `check.py`, inspect `reports/dev_score.json` for the organizer’s score, `reports/score_details.jsonl` for individual outcomes and `reports/retrieval.json` for retrieval counts. The UI can export per-query reports. Development labels are used for evaluation after predictions are generated.
 
 ## How a question becomes an answer
+
+![A cotton kurta search retains its budget through language processing, retrieval and verification before ProofCart answers, clarifies or refuses](FULL_CODE/assets/architecture.svg)
 
 1. **Interpret the request.** [language.py](FULL_CODE/language.py) normalizes English and Romanized Hindi, handles spelling variants with RapidFuzz and extracts product attributes, prices and policy intent. [app.py](FULL_CODE/app.py) keeps filters and pending choices in the current Streamlit session.
 2. **Resolve an unnamed need.** [purposes.py](FULL_CODE/purposes.py) matches bilingual clues. A unique match triggers a confirmation question. Multiple matches prompt a product-type question. With no rule match, MiniLM can suggest a category at cosine similarity ≥ 0.50 with a lead ≥ 0.06 over the runner-up. These thresholds are heuristics.
