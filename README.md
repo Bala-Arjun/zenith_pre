@@ -32,6 +32,19 @@ On Linux or macOS, create the environment with `python3 -m venv .venv` and repla
 
 ## Two-minute walkthrough
 
+### Does ProofCart respect the requested fit?
+
+Start a new conversation and try these two searches in order.
+
+| Shopper | ProofCart |
+|---|---|
+| `bootcut jeans` | “We don’t have bootcut jeans listed in our catalogue.” No product cards appear. |
+| `skinny jeans` | Shows only skinny-fit jeans. Open **Product details** on any result to verify the fit and product ID. |
+
+The catalogue contains **18 skinny-fit jeans and no bootcut jeans**. It also contains 17 straight-fit pairs. Returning one of those for a bootcut request would give the shopper a real product with the wrong fit. ProofCart declines the request instead. This distinction matters because a valid product ID alone does not make a recommendation relevant.
+
+### More conversations to try
+
 Start a **New conversation** for each row. Send each quoted message as a separate turn.
 
 | What to check | Ask ProofCart | What to look for |
