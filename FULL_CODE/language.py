@@ -152,7 +152,15 @@ def words(q, term):
 
 def clean(q):
     q = q.lower().replace(",", "").replace("₹", " ").replace("'s", "").replace("’s", "")
+    # Normalize currency before expanding shorthand such as Rs.1.5k.
+    q = re.sub(r"\b(?:rs\.?|inr)\s*(?=\d)", " ", q)
+    q = " ".join(q.split())
     q = re.sub(r"\b(\d{1,6}(?:\.\d{1,3})?)k\b", lambda m: str(round(float(m[1]) * 1000)), q)
+    q = re.sub(r"(?<=\d)\s*(?:rupees?|rupaye|rupay|rs|inr)\b", "", q)
+    q = re.sub(r"\b(\d+)\s*(?:se|to|[-–])\s*(\d+)\s+tak\b", r"between \1 and \2", q)
+    q = re.sub(r"\b(\d+)\s*–\s*(\d+)\b", r"\1 to \2", q)
+    q = re.sub(r"\b(?:most[- ]reviewed|most reviews|highest review count|sabse zyada reviews)\b", "mostreviewed", q)
+    q = re.sub(r"\b(?:biggest savings|highest savings|maximum savings|largest rupee discount|sabse zyada bachat)\b", "mostsaved", q)
     q = re.sub(r"\b(?:i am|i'm|im) looking for\b", "show", q)
     # Expand conversational shorthand before checking for unknown product constraints.
     q = re.sub(r"\b(can|could|would|do|will) u\b", r"\1 you", q)
@@ -167,7 +175,7 @@ def clean(q):
     q = re.sub(r"\b(?:at least )?(\d+(?:\.\d+)?) stars?(?: and above| or higher| or more)?\b", r"minstars \1", q)
     q = re.sub(r"\b(?:rated|rating) (?:at least )?(\d+(?:\.\d+)?)(?:\s*(?:\+|and above|or higher|or more))?(?: stars?)?", r"minstars \1", q)
     q = re.sub(r"\b(?:price )?(low to high|high to low)\b",lambda m:"ascending" if m[1].startswith("low") else "descending",q)
-    q = re.sub(r"\b(?:sort by|sorted by) (ascending|descending|toprated)\b",r"\1",q)
+    q = re.sub(r"\b(?:sort by|sorted by) (ascending|descending|toprated|mostreviewed|mostsaved)\b",r"\1",q)
     # Normalize Hinglish availability questions before routing departments and exclusions.
     possession = re.fullmatch(
         r"(?:kya\s+)?(?:tere|tumh?a{1,2}re|aapke|apke|aap ke|ap ke)\s+pa+s\s+(.+)",
@@ -182,7 +190,6 @@ def clean(q):
     q = re.sub(r"\b(?:mujhe|mujhey|mere liye|mere ?ko|dikhana|dikhaao|dhikao)\b", "dikhao", q)
     q = re.sub(r"\b(?:ke neeche|se niche|se neeche)\b", "se kam", q)
     q = re.sub(r"\b(?:no more than|at most|not more than|up to|budget of|maximum of)\b", "up to", q)
-    q = re.sub(r"\b(?:rs\.?|inr)\s*(?=\d)", "", q)
 
     q = re.sub(r"\b(?:more than|higher than|over)\b(?=\s*\d)", "above", q)
     q = re.sub(r"\b(?:no less than|not less than|minimum)\b", "at least", q)

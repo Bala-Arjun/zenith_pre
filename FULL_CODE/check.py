@@ -14,6 +14,19 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for query, category, metric, low, high in (
+        ("most reviewed jeans under Rs.2k", "Jeans", "review_count", 0, 1999),
+        ("running shoes biggest savings", "Running Shoes", "discount_inr", 0, 10**9),
+        ("jeans 1k se 2k tak sabse zyada reviews", "Jeans", "review_count", 1000, 2000),
+        ("kurta 1500 rupees tak sabse zyada bachat", "Kurtas", "discount_inr", 0, 1500),
+    ):
+        result, _ = respond(cat, query)
+        candidates = [r for r in cat.products.values()
+                      if r["sub_category"] == category and low <= r["price_inr"] <= high]
+        candidates.sort(key=lambda r: (-value(r, metric), r["price_inr"], r["product_id"]))
+        assert result["action"] == "answer" and verified(cat, result), query
+        assert result["cited_product_ids"] == [r["product_id"] for r in candidates[:6]], query
+
     for query, size in (("size 32 jeans","32"),("running shoes size 8","UK 8")):
         result, state=respond(cat,query)
         assert result["action"]=="answer" and result["cited_product_ids"]

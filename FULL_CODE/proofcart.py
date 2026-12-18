@@ -113,7 +113,7 @@ class Catalog:
             above at least between from clear remove no limit zyada jyada upar adhik instead now only rupee
             fabric made which its status tell about ones just also change make them to keep still same other sirf mujhe daam keemat prices brand gender
             fit warranty day off care uk s m xl xxl xs willow cheaper compare versus vs or ya
-            minstars toprated ascending descending
+            minstars toprated ascending descending mostreviewed mostsaved
         """.split()
         )
         self.spellings = sorted(set(known.split()), key=lambda w: (-len(w), w))
@@ -419,7 +419,7 @@ def respond(cat, query, memory=None, qid="live"):
             return finish({"suggestion": candidate, "previous": old})
         return finish()
     q = correct_terms(q, cat)
-    order = next((term for term in ("toprated","ascending","descending") if term in q.split()),None)
+    order = next((term for term in ("toprated","ascending","descending","mostreviewed","mostsaved") if term in q.split()),None)
     explicit = parse(q, cat, {})
     params = (
         parse(q, cat, old.get("filters", {})) if old.get("filters") else explicit.copy()
@@ -486,7 +486,7 @@ def respond(cat, query, memory=None, qid="live"):
         and not explicit
         and params == old.get("filters")
         and not re.search(
-            "under|above|between|within|up to|dikhao|remove|clear|fabric|made of|fit|sizes|toprated|ascending|descending",
+            "under|above|between|within|up to|dikhao|remove|clear|fabric|made of|fit|sizes|toprated|ascending|descending|mostreviewed|mostsaved",
             q,
         )
         and not re.search(
@@ -584,6 +584,10 @@ def respond(cat, query, memory=None, qid="live"):
             rows=sorted((r for r in rows if r["rating"] is not None),
                         key=lambda r:(-r["rating"],-r["review_count"],r["price_inr"]))
             heading="Highest rated first"
+        elif order in ("mostreviewed", "mostsaved"):
+            metric = "review_count" if order == "mostreviewed" else "discount_inr"
+            rows.sort(key=lambda r: (-value(r, metric), r["price_inr"], r["product_id"]))
+            heading = "Most reviewed first" if order == "mostreviewed" else "Largest savings in rupees first"
         else:
             rows.sort(key=lambda r:r["price_inr"],reverse=order=="descending")
             heading="Highest price first" if order=="descending" else "Lowest price first"
@@ -673,13 +677,14 @@ def respond(cat, query, memory=None, qid="live"):
             rows.sort(key=lambda row: row["stock_status"]=="out_of_stock")
         if order=="toprated" or ("min_rating" in params and not field):
             field=field or "rating"
+    sort_field = {"mostreviewed": "review_count", "mostsaved": "discount_inr"}.get(order)
     lines = []
     for i, r in enumerate(rows[:6], 1):
         sku = r["product_id"]
         result["cited_product_ids"].append(sku)
         result["stated_prices"].append({"product_id": sku, "price_inr": r["price_inr"]})
         line = f"{i}. {r['title']} [{sku}] · ₹{r['price_inr']:,}"
-        for key in dict.fromkeys(["stock_status", field]):
+        for key in dict.fromkeys(["stock_status", field, sort_field]):
             if key in (None, "price_inr"):
                 continue
             v = value(r, key)
