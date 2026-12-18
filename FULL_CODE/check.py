@@ -14,6 +14,9 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    reply, _ = respond(cat, "bhai mereko kurta dhikao")
+    assert reply["action"] == "answer" and reply["cited_product_ids"]
+    assert all(cat.products[k]["sub_category"] == "Kurtas" for k in reply["cited_product_ids"])
     for greeting in ("Hi!", "Hello", "hey there", "Namaste"):
         assert "How may I help" in respond(cat, greeting)[0]["answer_text"]
     for typo in ("la dies jeans", "la dies je ans", "la dies shirts"):
@@ -226,6 +229,9 @@ def regressions(cat):
     assert ask("women jeans", pending)[1]["filters"]["gender"] == "women"
     assert ask("manns shirts")[0]["action"] == "clarify"
     for category in set(cat.types.values()):
+        short, _ = ask("can u show " + category)
+        assert short["action"] == "answer" and short["cited_product_ids"], category
+        assert all(cat.products[k]["sub_category"] == category for k in short["cited_product_ids"])
         first, context = ask(category)
         repeated, _ = ask(category, context)
         assert (

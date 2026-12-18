@@ -154,8 +154,11 @@ def clean(q):
     q = q.lower().replace(",", "").replace("₹", " ").replace("'s", "").replace("’s", "")
     q = re.sub(r"\b(\d{1,6}(?:\.\d{1,3})?)k\b", lambda m: str(round(float(m[1]) * 1000)), q)
     q = re.sub(r"\b(?:i am|i'm|im) looking for\b", "show", q)
-    q = re.sub(r"\b(?:could|would) you\b", "can you", q)
-    q = re.sub(r"\b(?:mujhe|mujhey|mere liye|dikhana|dikhaao)\b", "dikhao", q)
+    # Expand conversational shorthand before checking for unknown product constraints.
+    q = re.sub(r"\b(can|could|would|do|will) u\b", r"\1 you", q)
+    q = re.sub(r"\b(?:could|would|will) you\b", "can you", q)
+    q = re.sub(r"^bhai\s+", "", q)
+    q = re.sub(r"\b(?:mujhe|mujhey|mere liye|mere ?ko|dikhana|dikhaao|dhikao)\b", "dikhao", q)
     q = re.sub(r"\b(?:ke neeche|se niche|se neeche)\b", "se kam", q)
     q = re.sub(r"\b(?:no more than|at most|not more than|up to|budget of|maximum of)\b", "up to", q)
     q = re.sub(r"\b(?:rs\.?|inr)\s*(?=\d)", "", q)
