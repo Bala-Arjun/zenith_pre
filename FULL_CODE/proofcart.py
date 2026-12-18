@@ -452,11 +452,26 @@ def respond(cat, query, memory=None, qid="live"):
         return finish()
     if "brand" not in params and "line" not in params and "sub_category" in params:
         # Do not silently drop an unfamiliar brand or unsupported product constraint.
-        if any(
-            t not in cat.allowed
+        unknown = [
+            t for t in q.split() if t not in cat.allowed
             and not re.fullmatch(r"\d+(-\d+)?(\.\d+)?(w|ml|l|mm|mah|cm)?", t)
-            for t in q.split()
-        ):
+        ]
+        if unknown:
+            # A named style with a known product type is a catalogue lookup.
+            # Never infer absence just because the parser doesn't know a word.
+            category = params["sub_category"]
+            if "sub_category" in explicit and all(re.fullmatch(r"[a-z-]+", t) for t in unknown):
+                def compact(text):
+                    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+                terms = compact(" ".join(unknown))
+                if len(terms) >= 3 and not any(
+                    terms in compact(f"{row['title']} {row['description']} {row['attributes']}")
+                    for row in cat.products.values() if row["sub_category"] == category
+                ):
+                    name = " ".join(unknown) + " " + category.lower()
+                    result["answer_text"] = f"We don’t have {name} listed in our catalogue."
+                    return finish({"filters": params, "unlisted": True})
             return finish()
     if not q or (
         old
