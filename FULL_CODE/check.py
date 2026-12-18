@@ -14,6 +14,10 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for phrase in ("kya hai", "kya bhejte hai", "aap kya kya bechte ho?", "kya milta hai"):
+        response, state = respond(cat, phrase)
+        assert state.get("overview") and len(response["cited_product_ids"]) == 10, phrase
+    assert respond(cat, "kahan bhejte hai?")[0]["cited_policy_sections"] == ["2.3"]
     for query in ("do u have the blue running shoe", "blue running shoes hai kya",
                   "tumhare paas blue running shoes hai kya", "do you have the Sanchayo NimbusMax steel container set"):
         result, memory = respond(cat,query)

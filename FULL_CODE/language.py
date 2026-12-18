@@ -26,7 +26,7 @@ POLICY = [
     ("1.4", "start a return|how.*return|return kaise"),
     ("2.5", "pre ?order|back ?order|low stock mean"),
     ("2.4", "track.*order"),
-    ("2.3", "international|dubai|outside india|where.*deliver"),
+    ("2.3", "international|dubai|outside india|where.*deliver|kaha+n?.*bhejte"),
     ("2.2", "delivery time|how long.*(deliver|ship)|delivery.*(days|din)"),
     (
         "2.1",
