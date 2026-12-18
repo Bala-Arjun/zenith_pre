@@ -362,6 +362,9 @@ def respond(cat, query, memory=None, qid="live"):
             cited_policy_sections=[section],
         )
         return finish()
+    # A negative experience can still be a valid return-policy question.
+    if re.search(r"\b(?:nahi|nahin)\b", q):
+        return finish()
     if q in ("start over", "new search", "reset", "clear filters"):
         result.update(
             action="clarify", answer_text="What would you like to look for next?"

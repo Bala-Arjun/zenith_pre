@@ -150,8 +150,39 @@ def words(q, term):
     return re.search(r"\b" + re.escape(term) + r"\b", q)
 
 
+def conversational_query(q):
+    """Translate request phrases while leaving product descriptions intact."""
+    q = re.sub(r"[?!,]+", " ", q.replace("\u2019", "'"))
+    q = " ".join(q.split()).strip(". ")
+    q = re.sub(r"^(?:hi+|hello+|hey+|namaste)(?: there)?(?: proofcart)?\s+(?!(?:there|proofcart)$)", "", q)
+    q = re.sub(r"^(?:(?:bhai|yaar|please|pls|plz|kindly|actually)\s+)+", "", q)
+    q = re.sub(r"(?:\s+(?:please|pls|plz|thanks|thank you|yaar|na|ji))+$", "", q)
+    q = re.sub(r"\b(\d+) se zyada (?:nahi|nahin)\b", r"up to \1", q)
+    q = re.sub(r"\b(?:don't|dont|do not)\b", "not", q)
+    q = re.sub(r"\b(?:i'd like|id like|i would like|i want) to (?:see|buy|browse|get)\b", "show", q)
+    q = re.sub(r"\b(?:i'm|im|i am) (?:after|shopping for|trying to find|in the market for)\b", "show", q)
+    q = re.sub(r"\b(?:can you |can i |could i )?(?:please |kindly )?help me (?:find|choose|pick|buy|get)\b", "show", q)
+    q = re.sub(r"\b(?:can|could|may) i (?:see|get|buy|have|browse)\b", "show", q)
+    q = re.sub(r"\b(?:do you (?:guys )?(?:carry|stock|offer)|have you got|do you happen to have)\b", "do you have", q)
+    q = re.sub(r"\b(?:a pair of|a couple of|a few|kuch|koi)\b", "some", q)
+    q = re.sub(r"\b(?:dikha+ (?:dena|dijiye|dijiyega|de|do)|dikha+iye|dikhao|dikhana|bata do|suggest karo|recommend karo)\b", "show", q)
+    q = re.sub(r"\b(?:chaiye|chahie|chahiye tha|chahiye|chahiy[eay]+)\b", "chahiye", q)
+    q = re.sub(r"^(?:kya )?(?:mujhe|mereko|mere ko) (.+) mil sak(?:ta|ti|te) (?:hai|hain|h)$", r"do you have \1", q)
+    q = re.sub(r"\b(?:(?:that|which) )?(?:costs?|priced) (?=(?:under|below|less than|between|above|up to) \d)", "", q)
+    q = re.sub(r"\bmil sak(?:ta|ti|te) (?:hai|hain|h)\b", "available", q)
+    q = re.sub(r"(?<!kya )\b(?:milenge|milengi|milta|milti|milte) (?:hai|hain|h)\b", "available", q)
+    q = re.sub(r"\b(?:mere paas|mera|meri|my) budget (?:is |hai |of )?(\d+)(?: hai)?\b", r"up to \1", q)
+    q = re.sub(r"\b(\d+) (?:ke budget (?:me|mein)|ke andar|or less|or below)\b", r"up to \1", q)
+    q = re.sub(r"\b(?:i can spend|i can go up to|keep it under|keep it below) (?:up to )?(\d+)\b",
+               lambda m: ("under " if m[0].startswith("keep") else "up to ") + m[1], q)
+    q = re.sub(r"\b(?:laal|lal)\b", "red", q)
+    q = re.sub(r"\b(?:hara|hari|hare)\b", "green", q)
+    q = re.sub(r"\b(?:peela|peeli|pila|pili)\b", "yellow", q)
+    return q.strip()
+
+
 def clean(q):
-    q = q.lower().replace(",", "").replace("₹", " ").replace("'s", "").replace("’s", "")
+    q = re.sub(r"(?<=\d),(?=\d)", "", q.lower()).replace(",", " ").replace("₹", " ").replace("'s", "").replace("’s", "")
     # Normalize currency before expanding shorthand such as Rs.1.5k.
     q = re.sub(r"\b(?:rs\.?|inr)\s*(?=\d)", " ", q)
     q = " ".join(q.split())
@@ -176,6 +207,7 @@ def clean(q):
     q = re.sub(r"\b(?:rated|rating) (?:at least )?(\d+(?:\.\d+)?)(?:\s*(?:\+|and above|or higher|or more))?(?: stars?)?", r"minstars \1", q)
     q = re.sub(r"\b(?:price )?(low to high|high to low)\b",lambda m:"ascending" if m[1].startswith("low") else "descending",q)
     q = re.sub(r"\b(?:sort by|sorted by) (ascending|descending|toprated|mostreviewed|mostsaved)\b",r"\1",q)
+    q = conversational_query(q)
     # Normalize Hinglish availability questions before routing departments and exclusions.
     possession = re.fullmatch(
         r"(?:kya\s+)?(?:tere|tumh?a{1,2}re|aapke|apke|aap ke|ap ke)\s+pa+s\s+(.+)",

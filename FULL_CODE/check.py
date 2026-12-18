@@ -14,6 +14,32 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for category in sorted(set(cat.types.values())):
+        for template in (
+            "hey can you help me find some {} please",
+            "bhai mujhe kuch {} dikha do na",
+            "kya aapke paas {} mil sakte hain",
+        ):
+            query = template.format(category)
+            result, _ = respond(cat, query)
+            ids = result["cited_product_ids"]
+            assert result["action"] == "answer" and ids and verified(cat, result), query
+            assert all(cat.products[k]["sub_category"] == category for k in ids), query
+    for query, limit, colour in (
+        ("I'd like to see a pair of black jeans, my budget is Rs.2k", 2000, "black"),
+        ("bhai mujhe laal kurta chahiye 1500 ke budget mein", 1500, "red"),
+        ("I need a backpack that costs less than 2000", 1999, None),
+        ("mujhe jeans chahiye 1500 se zyada nahi", 1500, None),
+    ):
+        result, state = respond(cat, query)
+        assert result["action"] == "answer" and state["filters"]["max_price"] == limit, query
+        for sku in result["cited_product_ids"]:
+            row = cat.products[sku]
+            assert row["price_inr"] <= limit and (not colour or value(row, "colour") == colour), query
+    assert respond(cat, "shampoo pasand nahi aaya return kar du?")[0]["cited_policy_sections"]
+    assert respond(cat, "jeans nahi chahiye")[0]["action"] == "refuse"
+    assert respond(cat, "can you please tell me the price of jeans")[0]["action"] == "clarify"
+
     for query, category, metric, low, high in (
         ("most reviewed jeans under Rs.2k", "Jeans", "review_count", 0, 1999),
         ("running shoes biggest savings", "Running Shoes", "discount_inr", 0, 10**9),
