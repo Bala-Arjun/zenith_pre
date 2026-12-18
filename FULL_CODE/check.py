@@ -14,6 +14,12 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    _, previous = respond(cat, "jeans")
+    for query in ("bootcut jeans", "bellbottom jeans", "bell bottom jeans", "bell-bottom jeans", "show holographic backpacks"):
+        reply,previous=respond(cat,query,previous)
+        assert previous.get("unlisted") and "listed in our catalogue" in reply["answer_text"], query
+        assert reply["action"]=="refuse" and not reply["cited_product_ids"]
+    assert respond(cat,"slim jeans")[0]["action"]=="answer"
     for phrase in ("kya hai", "kya bhejte hai", "aap kya kya bechte ho?", "kya milta hai"):
         response, state = respond(cat, phrase)
         assert state.get("overview") and len(response["cited_product_ids"]) == 10, phrase

@@ -479,4 +479,6 @@ for index, (question, r, state) in enumerate(history):
                 col.button(text, on_click=send, args=(text,), width="stretch")
     status = {"answer":"Answered", "clarify":"Waiting for your reply", "refuse":"No verified answer"}
     label = "Outside our catalogue" if state.get("outside_catalogue") else status[r["action"]]
+    if state.get("unlisted"):
+        label = "Not listed in the catalogue"
     st.caption(f"{label} · Processed locally in {r['latency_ms']:.1f} ms")
