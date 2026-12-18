@@ -94,6 +94,8 @@ A missing attribute is different from a recorded false value. For example, a pro
 
 ### Windows
 
+> **If Windows blocks a launcher**, first verify the ZIP’s source and review the batch file. If you trust it, right-click the extracted `.bat` file → **Properties** → **General** → **Unblock** → **Apply** → **OK**. If the checkbox is missing or the block persists, use the manual installation steps below. Leave [Smart App Control](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-has-blocked-an-app-with-a-dangerous-file-extension) enabled.
+
 1. Extract the entire project. Install 64-bit Python 3.11 or newer with pip and make sure `python` works in PowerShell.
 2. With internet access, double-click [Start ProofCart.bat](FULL_CODE/Start%20ProofCart.bat). It creates `.venv`, installs dependencies, downloads the data and model, then starts Streamlit on localhost.
 3. Open the local URL printed in the terminal if the browser does not open automatically. Keep the terminal open while using the app. Stop it with **Ctrl+C**.
