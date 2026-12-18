@@ -14,6 +14,14 @@ from streamlit.testing.v1 import AppTest
 
 
 def regressions(cat):
+    for query in ("what is the material and rating of jeans", "jeans ka material aur rating batao"):
+        prompt, pending = respond(cat, query)
+        assert prompt["action"] == "clarify" and len(pending["choices"]) >= 2
+        for choice in ("the second one", "I meant option 2", "dusra wala", "doosri wali"):
+            answer, _ = respond(cat, choice, pending)
+            assert answer["cited_product_ids"] == [pending["choices"][1]], choice
+            assert {"material", "rating"} <= {f["field"] for f in answer["stated_facts"]}
+            assert verified(cat, answer)
     for item in ("laptop", "phone", "TV", "medicines", "groceries", "jewellery", "vehicles"):
         for query in (f"mereko {item} chaiye", f"mujhe ek {item} chahiye hai", f"{item} dikhao"):
             reply, state = respond(cat, query)
@@ -369,6 +377,29 @@ def regressions(cat):
         ), category
 
 
+def retrieval_report(reports):
+    """Evaluate only after prediction. No test labels are used."""
+    predictions = {r["question_id"]: r for r in map(json.loads, (reports / "dev.jsonl").read_text("utf8").splitlines())}
+    hits = citations = queries = first_hits = 0
+    for line in (DATA / "questions_dev_truth.jsonl").read_text("utf-8-sig").splitlines():
+        truth = json.loads(line)
+        # Refusals can identify a real product with an unlisted attribute.
+        if truth["expected_action"] not in ("answer", "clarify"):
+            continue
+        relevant = set(truth["clarify_candidate_ids"] if truth["expected_action"] == "clarify"
+                       else truth["acceptable_product_ids"])
+        if not relevant:
+            continue
+        ids = predictions[truth["question_id"]]["cited_product_ids"]
+        queries += 1
+        first_hits += int(bool(ids) and ids[0] in relevant)
+        hits += sum(sku in relevant for sku in ids)
+        citations += len(ids)
+    report = dict(queries=queries, first_hits=first_hits, hits=hits, citations=citations)
+    (reports / "retrieval.json").write_text(json.dumps(report), encoding="utf8")
+    print("Development retrieval:", report)
+
+
 def validate(cat):
     sys.path.insert(0, str(PACK))
     import evaluate
@@ -460,6 +491,7 @@ if __name__ == "__main__":
     generate(cat, "test")
     validate(cat)
     reports = ROOT / "reports"
+    retrieval_report(reports)
     subprocess.run(
         [
             sys.executable,

@@ -84,6 +84,10 @@ NumPy (similarity ranking)->
 Python (claim verification)->
 Streamlit (final response)
 
+## Product retrieval metrics
+
+The Evaluation page reports product retrieval separately from the official score. After prediction, `check.py` compares product IDs with development labels for answer and clarification questions with known relevant products. Citation precision counts relevant IDs divided by all IDs returned on these questions. First-result accuracy counts a missing result as a miss. Refusals and policy-only questions remain in the official score.
+
 ## Credits
 
 The organizers supplied the fictional catalogue, policies, questions and evaluator. The team proposal used ChatGPT. OpenAI Codex assisted with implementation, tests and documentation.

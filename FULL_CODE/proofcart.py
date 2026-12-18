@@ -404,14 +404,18 @@ def respond(cat, query, memory=None, qid="live"):
             )
             return finish()
         q = f"compare {choices[a].lower()} vs {choices[b].lower()}"
-    pick = re.fullmatch(
-        r"(?:option |number )?([1-6]|first|second|third|fourth|fifth|sixth)(?: one)?", q
+    ordinal_groups = (
+        "1 first pehla pahla pehli", "2 second doosra dusra dusri doosri",
+        "3 third teesra tisra teesri", "4 fourth chautha chauthi",
+        "5 fifth paanchva panchva", "6 sixth chhatha chatha",
     )
-    if pick and choices:
-        index = (
-            "1 2 3 4 5 6 first second third fourth fifth sixth".split().index(pick[1])
-            % 6
-        )
+    ordinals = {word: i for i, group in enumerate(ordinal_groups) for word in group.split()}
+    pick = re.fullmatch(
+        r"(?:(?:i mean|i meant|i want|i choose|dikhao|show me) )?(?:the )?"
+        r"(?:(?:option|number) )?(\w+)(?: one| option| wala| wali)?(?: chahiye)?", q
+    )
+    if pick and choices and pick[1] in ordinals:
+        index = ordinals[pick[1]]
         if index >= len(choices):
             return finish()
         q = choices[index].lower()
@@ -571,6 +575,7 @@ def respond(cat, query, memory=None, qid="live"):
         )
     ):
         field = old["pending"]
+        requested = old.get("pending_fields", [field])
     cheap = re.search(r"cheapest|lowest|sabse (sast|kam)|least expensive", q)
     expensive = re.search(r"most expensive|sabse meh", q)
     compare = (
@@ -647,16 +652,20 @@ def respond(cat, query, memory=None, qid="live"):
     if not field and ("line" in params or "brand" in params) and not listing:
         field = "price_inr"
     vals = {str(value(r, field)) for r in rows} if field else set()
-    # Check combined price and availability requests even if the prices coincide.
-    differences = [field] if len(vals) > 1 else []
-    if (
-        not (cheap or expensive or compare)
-        and "stock_status" in requested
-        and "price_inr" in requested
+    # Check every requested detail, even when the first one is identical.
+    details = [field] if field else []
+    if field and not (cheap or expensive or compare) and (
+        re.search(r"\b(?:and|aur|also|bhi|as well as)\b", q)
+        or ("stock_status" in requested and "price_inr" in requested)
+        or ("product_id" in params and old.get("pending_fields") and not lookup)
     ):
-        for key in ("stock_status", "price_inr"):
-            if key not in differences and len({value(row, key) for row in rows}) > 1:
-                differences.append(key)
+        details = list(dict.fromkeys([field, *requested]))
+        if "size" in params and "sizes" in details and field != "sizes":
+            details.remove("sizes")
+    differences = [field] if len(vals) > 1 else []
+    for key in details[1:]:
+        if len({str(value(row, key)) for row in rows}) > 1:
+            differences.append(key)
     ambiguous = bool(differences) and not compare and not listing
     if field and vals == {"None"} and field != "warranty_months":
         result["answer_text"] = "The requested detail isn't listed for this selection."
@@ -664,13 +673,16 @@ def respond(cat, query, memory=None, qid="live"):
     if ambiguous:
         result["action"] = "clarify"
         state["pending"] = differences[0]
-        # Surface distinct answers even when the first six results are identical.
-        representatives = {}
-        for row in rows:
-            representatives.setdefault(str(value(row, differences[0])), row)
-        if len({str(value(row, differences[0])) for row in rows[:6]}) == 1:
-            alternative = list(representatives.values())[1]
-            rows = [rows[0], alternative] + [row for row in rows[1:] if row is not alternative]
+        state["pending_fields"] = details
+        # Include contrasting examples for each differing fact within the six cards.
+        examples = [rows[0]]
+        for key in differences:
+            if len(examples) >= 6:
+                break
+            if all(value(row, key) == value(rows[0], key) for row in examples):
+                examples.append(next(row for row in rows if str(value(row, key)) != str(value(rows[0], key))))
+        chosen = {row["product_id"] for row in examples}
+        rows = examples + [row for row in rows if row["product_id"] not in chosen]
         labels = {
             "price_inr": "the price",
             "stock_status": "availability",
@@ -705,7 +717,7 @@ def respond(cat, query, memory=None, qid="live"):
         result["cited_product_ids"].append(sku)
         result["stated_prices"].append({"product_id": sku, "price_inr": r["price_inr"]})
         line = f"{i}. {r['title']} [{sku}] · ₹{r['price_inr']:,}"
-        for key in dict.fromkeys(["stock_status", field, sort_field]):
+        for key in dict.fromkeys(["stock_status", field, *details, sort_field]):
             if key in (None, "price_inr"):
                 continue
             v = value(r, key)
@@ -714,7 +726,7 @@ def respond(cat, query, memory=None, qid="live"):
                     line += " · No brand warranty [§3.1]"
                     result["cited_policy_sections"] = ["3.1"]
                 else:
-                    line += " · Detail unlisted"
+                    line += f" · {key.replace('_', ' ')} unlisted"
                 continue
             result["stated_facts"].append({"product_id": sku, "field": key, "value": v})
             label = key.replace("_", " ") + ": " if key != "stock_status" else ""

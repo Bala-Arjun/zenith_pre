@@ -152,6 +152,15 @@ if view == "Evaluation":
         )
     else:
         st.info("Run python FULL_CODE/check.py to generate the practice report.")
+    retrieval = ROOT / "reports/retrieval.json"
+    if retrieval.exists():
+        counts = json.loads(retrieval.read_text("utf8"))
+        if counts["queries"] and counts["citations"]:
+            st.caption(
+                f"Practice product searches · First result relevant in {counts['first_hits']}/{counts['queries']} "
+                f"queries · Product citation precision {counts['hits']/counts['citations']:.1%} "
+                f"({counts['hits']}/{counts['citations']} relevant citations)"
+            )
     split = st.radio("Query report", ["Test", "Practice", "Live session"], horizontal=True)
     if split == "Live session":
         rows = [r for _, r, _ in history]
