@@ -17,6 +17,7 @@ def main():
 
     from check import regressions, ui, validate
     from proofcart import Catalog, respond
+    from purpose_checks import check_purposes
 
     cat = Catalog()
     assert len(cat.products) == 5000 and len(cat.policy) == 30
@@ -40,7 +41,10 @@ def main():
     prompt, pending = respond(cat, "something to charge my phone on the go under 1500")
     assert prompt["action"] == "clarify" and "suggestion" not in pending
     assert respond(cat, "chargers", pending)[1]["filters"]["max_price"] == 1499
-    regressions(Catalog(False))
+    check_purposes(cat)
+    rules = Catalog(False)
+    check_purposes(rules)
+    regressions(rules)
     validate(cat)
     ui()
     print(

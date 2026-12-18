@@ -153,7 +153,7 @@ def words(q, term):
 def purpose_query(q):
     """Separate a use case from its budget for a confirmation-only search."""
     match = re.fullmatch(
-        r"(?:(?:i need|i want|show me|show|suggest|recommend|dikhao) )?"
+        r"(?:(?:can you )?(?:i need|i want|show me|show|suggest|recommend|dikhao|find me|find) )?"
         r"(something (?:for|to|that) .+?|some .+? ke liye(?: chahiye| show)?)"
         r"( (?:under|below|up to|within|above) \d+| \d+ tak| between \d+ and \d+)?", q
     )
@@ -188,7 +188,8 @@ def conversational_query(q):
     q = re.sub(r"\bin stock (?:right now|at the moment)\b", "in stock", q)
     q = re.sub(r"\b(?:aur|lekin|magar|but|as long as|provided)\b(?= (?:jo |in stock|rating|minstars|under|up to|above|only|\d|toprated))", "and", q)
     q = re.sub(r"\b(?:ki |uski )?rating (?:kam se kam|at least) (\d(?:\.\d+)?) (?:ho|honi chahiye)\b", r"minstars \1", q)
-    q = re.sub(r"\b(?:mujhe|mereko) (.+?) ke liye (?:kuch|koi cheez)(?: chahiye| dikhao)?(?= (?:under|up to|\d+ tak)|$)", r"some \1 ke liye", q)
+    q = re.sub(r"^(?:what (?:can|should) i use to|how can i) (.+)$", r"something to \1", q)
+    q = re.sub(r"^(?:(?:mujhe|mereko|mere ko) )?(.+?) ke liye (?:kuch|koi cheez|kya lu|kya loon)(?: chahiye| chaiye| dikhao| show)?(?= (?:under|up to|\d+ tak)|$)", r"some \1 ke liye", q)
     q = re.sub(r"^(?:hi+|hello+|hey+|namaste)(?: there)?(?: proofcart)?\s+(?!(?:there|proofcart)$)", "", q)
     q = re.sub(r"^(?:(?:bhai|yaar|please|pls|plz|kindly|actually)\s+)+", "", q)
     q = re.sub(r"(?:\s+(?:please|pls|plz|thanks|thank you|yaar|na|ji))+$", "", q)

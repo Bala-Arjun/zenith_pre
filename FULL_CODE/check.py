@@ -32,7 +32,7 @@ def regressions(cat):
         answer, state = respond(cat, query)
         assert answer["action"] == "answer" and state["filters"] == expected, query
     if not cat.ranker:
-        prompt, pending = respond(cat, "something to boil water under 2k")
+        prompt, pending = respond(cat, "something for my next trip under 2k")
         assert prompt["action"] == "clarify" and pending["waiting"]["max_price"] == 1999
     for category in sorted(set(cat.types.values())):
         for template in (

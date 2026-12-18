@@ -8,6 +8,7 @@ from time import perf_counter
 
 from language import ALIASES, ATTRS, FIELDS, clean, correct_terms, parse, policy, purpose_query
 from setup_data import MODEL, PACK
+from purposes import matches as purpose_matches
 
 DATA = PACK / "data"
 
@@ -370,8 +371,12 @@ def respond(cat, query, memory=None, qid="live"):
     if intent:
         purpose, budget = intent
         category = None
-        if cat.ranker and not re.search(r"\d|\b(?:and|or|under|above|below|within|size|rating|only)\b", purpose):
-            category = cat.ranker.suggest_category(purpose, cat.types.values())
+        if not re.search(r"\d|\b(?:or|under|above|below|within|size|rating|only|ya)\b", purpose):
+            candidates = purpose_matches(purpose)
+            if len(candidates) == 1 and candidates[0] in cat.types.values():
+                category = candidates[0]
+            elif not candidates and cat.ranker and " and " not in purpose:
+                category = cat.ranker.suggest_category(purpose, cat.types.values())
         result["action"] = "clarify"
         if category:
             result["answer_text"] = f"Should I search for {category.lower()}{budget}?"
