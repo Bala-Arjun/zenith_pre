@@ -5,12 +5,14 @@ from threading import Lock
 
 import numpy as np
 from setup_data import MODEL
+from intent import GoalClassifier, english_gloss
 
 
 class Ranker:
     def __init__(self):
         self.cache = {}
         self.category_index = None
+        self.goals = GoalClassifier()
         self.lock = Lock()
         import onnxruntime as ort
         from tokenizers import Tokenizer
@@ -47,10 +49,18 @@ class Ranker:
             if self.category_index is None or self.category_index[0] != names:
                 self.category_index = names, self.encode(list(names))
             vectors = self.category_index[1]
-        scores = vectors @ self.encode([purpose])[0]
-        first, second = np.argsort(-scores)[:2]
-        if scores[first] >= 0.50 and scores[first] - scores[second] >= 0.06:
-            return names[first]
+        gloss = english_gloss(purpose)
+        if gloss in {"something for gym", "something for hair", "something for sports"}:
+            return None
+        goal = self.goals.predict(purpose)
+        if goal in names:
+            return goal
+        texts = [purpose, gloss] if gloss != purpose else [purpose]
+        for text in texts:
+            scores = vectors @ self.encode([text])[0]
+            first, second = np.argsort(-scores)[:2]
+            if scores[first] >= 0.50 and scores[first] - scores[second] >= 0.06:
+                return names[first]
         return None
 
     def __call__(self, query, rows):

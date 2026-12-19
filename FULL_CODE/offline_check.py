@@ -18,10 +18,17 @@ def main():
     from check import regressions, ui, validate
     from proofcart import Catalog, respond
     from purpose_checks import check_purposes
+    from intent_checks import evaluate
 
     cat = Catalog()
     assert len(cat.products) == 5000 and len(cat.policy) == 30
     assert cat.ranker is not None, "Run setup_data.py while online to cache MiniLM."
+    assert not evaluate(cat)
+    for query in ("something for gym", "something for hair", "something for running and walking"):
+        prompt, pending = respond(cat, query)
+        assert prompt["action"] == "clarify" and "suggestion" not in pending
+    _, pending = respond(cat, "something for running under 3k")
+    assert respond(cat, "haan", pending)[1]["filters"]["max_price"] == 2999
     assert respond(cat, "show running shoes")[0]["cited_product_ids"]
     for query, category, limit in (
         ("I need something to boil water under 2k", "Electric Kettles", 1999),

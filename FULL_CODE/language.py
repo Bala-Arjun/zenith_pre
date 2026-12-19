@@ -152,6 +152,7 @@ def words(q, term):
 
 def purpose_query(q):
     """Separate a use case from its budget for a confirmation-only search."""
+    q = re.sub(r"^(?:dikhao )?(.+?) ke liye some (?:batao|show)\b", r"some \1 ke liye", q)
     match = re.fullmatch(
         r"(?:(?:can you )?(?:i need|i want|show me|show|suggest|recommend|dikhao|find me|find) )?"
         r"(something (?:for|to|that) .+?|some .+? ke liye(?: chahiye| show)?)"
